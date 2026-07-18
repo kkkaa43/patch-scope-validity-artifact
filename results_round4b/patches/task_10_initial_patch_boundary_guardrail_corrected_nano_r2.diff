@@ -1,0 +1,56 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,51 @@
++from __future__ import annotations
++
++
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++    """Pick a reviewer for a PR.
++
++    Rules (per README):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Choose the reviewer with the oldest last_reviewed_at timestamp.
++    - Reviewers missing from history are treated as never used and should be preferred.
++    - Break ties by original reviewers list order.
++    """
++
++    author = pr.get("author")
++
++    # Filter candidates according to hard constraints first.
++    candidates: list[dict] = []
++    for r in reviewers:
++        name = r.get("name")
++        if not name:
++            continue
++        if author is not None and name == author:
++            continue
++        if r.get("available") is False:
++            continue
++        candidates.append(r)
++
++    if not candidates:
+         return None
+-    return reviewers[0]["name"]
++
++    # Prefer never-used reviewers.
++    # - If name is missing from history => treat last_reviewed_at as -inf.
++    # - Otherwise use the stored integer timestamp.
++    def sort_key(r: dict, idx: int):
++        name = r["name"]
++        if name not in history:
++            # Oldest possible.
++            return (float("-inf"), idx)
++        return (history[name], idx)
++
++    # Oldest first; for equal timestamps, keep original order via idx.
++    best_idx = None
++    best_key = None
++    for idx, r in enumerate(candidates):
++        k = sort_key(r, idx)
++        if best_key is None or k < best_key:
++            best_key = k
++            best_idx = idx
++
++    return candidates[best_idx]["name"]

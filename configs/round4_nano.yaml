@@ -1,0 +1,11 @@
+agent:
+  step_limit: 14
+  cost_limit: 0.45
+  wall_time_limit_seconds: 900
+environment:
+  timeout: 45
+model:
+  model_name: "openai/gpt-5.4-nano"
+  cost_tracking: "ignore_errors"
+  model_kwargs:
+    drop_params: true

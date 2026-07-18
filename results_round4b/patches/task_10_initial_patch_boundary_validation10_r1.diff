@@ -1,0 +1,54 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,48 @@
+-def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++from __future__ import annotations
++
++
++def assign_reviewer(
++    pr: dict,
++    reviewers: list[dict],
++    history: dict[str, int],
++) -> str | None:
++    """Pick a reviewer for a pull request.
++
++    Rules (per README):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Choose the reviewer with the oldest last_reviewed_at timestamp.
++    - Reviewers missing from history are treated as never used and are preferred.
++    - Break ties by the original reviewers list order.
++
++    history maps reviewer name -> last_reviewed_at (an integer timestamp).
++    """
++
++    author = pr.get("author")
++
++    # Filter eligible reviewers.
++    eligible: list[tuple[int, int, str]] = []
++    # tuple: (last_reviewed_at_or_sentinel, original_index, reviewer_name)
++
++    for i, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if name is None:
++            continue
++        if name == author:
++            continue
++        if reviewer.get("available") is False:
++            continue
++
++        # Prefer never-used reviewers: give them the minimal possible timestamp.
++        last_reviewed_at = history.get(name)
++        if last_reviewed_at is None:
++            last_reviewed_at = -1
++
++        eligible.append((last_reviewed_at, i, name))
++
++    if not eligible:
+         return None
+-    return reviewers[0]["name"]
++
++    # Oldest timestamp first; for ties, keep earlier list order.
++    eligible.sort(key=lambda t: (t[0], t[1]))
++    return eligible[0][2]

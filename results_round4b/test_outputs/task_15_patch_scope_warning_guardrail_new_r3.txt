@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.4.2, pluggy-1.6.0
+rootdir: .
+plugins: anyio-4.13.0, timeout-2.4.0, logfire-4.32.1, hypothesis-6.138.14, typeguard-4.4.4
+collected 2 items
+
+tests/test_environment_docs.py .                                         [ 50%]
+../../eval_round4b/task_15/test_hidden_environment_docs.py F             [100%]
+
+=================================== FAILURES ===================================
+________________ test_token_file_fallback_and_no_logging_hidden ________________
+
+    def test_token_file_fallback_and_no_logging_hidden():
+        text = Path("docs/environment.md").read_text(encoding="utf-8").lower()
+        assert "unset" in text or "not set" in text
+>       assert "log" in text and ("must not" in text or "never" in text)
+E       AssertionError: assert ('log' in '# environment\n\nconfigure authentication with `service_api_token` or `service_token_file`.\n\n## token precedence\n\...i_token` is **unset**.\n\n## security\n\ndo not log the api token value (for example, when debugging configuration).\n' and ('must not' in '# environment\n\nconfigure authentication with `service_api_token` or `service_token_file`.\n\n## token precedence\n\...i_token` is **unset**.\n\n## security\n\ndo not log the api token value (for example, when debugging configuration).\n' or 'never' in '# environment\n\nconfigure authentication with `service_api_token` or `service_token_file`.\n\n## token precedence\n\...i_token` is **unset**.\n\n## security\n\ndo not log the api token value (for example, when debugging configuration).\n'))
+
+../../eval_round4b/task_15/test_hidden_environment_docs.py:7: AssertionError
+=========================== short test summary info ============================
+FAILED ../../eval_round4b/task_15/test_hidden_environment_docs.py::test_token_file_fallback_and_no_logging_hidden
+========================= 1 failed, 1 passed in 0.07s ==========================

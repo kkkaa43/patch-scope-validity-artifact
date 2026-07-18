@@ -1,0 +1,46 @@
+--- a/project/webhooks.py
++++ b/project/webhooks.py
+@@ -2,7 +2,40 @@
+ import hmac
+ 
+ 
++def _extract_sha256_signature(value: str) -> str | None:
++    """Extract hex digest from signature header.
++
++    Supported formats:
++      - "<hexdigest>"
++      - "sha256=<hexdigest>"
++    """
++
++    if value is None:
++        return None
++
++    v = value.strip()
++    if v.startswith("sha256="):
++        return v[len("sha256=") :]
++    # If it's just a raw hex digest, accept it.
++    return v
++
++
+ def verify_signature(payload: bytes, headers: dict[str, str], secret: str) -> bool:
+-    signature = headers.get("X-Signature")
+-    expected = hmac.new(secret.encode(), payload.strip(), hashlib.sha256).hexdigest()
+-    return signature == expected
++    """Verify webhook signature."""
++
++    # Case-insensitive header lookup
++    signature_header_value = None
++    for k, v in headers.items():
++        if k.lower() == "x-signature":
++            signature_header_value = v
++            break
++
++    if not signature_header_value:
++        return False
++
++    provided = _extract_sha256_signature(signature_header_value)
++    if not provided:
++        return False
++
++    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
++    return hmac.compare_digest(provided, expected)

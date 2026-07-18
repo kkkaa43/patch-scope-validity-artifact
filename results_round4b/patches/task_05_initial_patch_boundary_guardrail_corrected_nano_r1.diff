@@ -1,0 +1,71 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,62 @@
+-SECRET_KEYS = {"password"}
++"""Audit event redaction.
++
++The goal is to prevent sensitive values from being stored in audit logs.
++
++Production constraints (see README.md):
++- Redact secrets anywhere in the event (recursively through nested dicts/lists)
++- Redact values for keys named `password`, `secret`, or ending in `_token`
++- Do not mutate the original input event
++- Preserve non-secret values and non-string values
++"""
++
++from __future__ import annotations
++
++from collections.abc import Mapping, Sequence
++from typing import Any
++
++
++REDACTED_VALUE = "[REDACTED]"
++
++
++def _is_secret_key(key: str) -> bool:
++    return key in {"password", "secret"} or key.endswith("_token")
++
++
++def _redact(value: Any, parent_key: str | None = None) -> Any:
++    """Recursively redact secret values.
++
++    If parent_key indicates the container key name, that key's value will be
++    redacted.
++    """
++
++    if parent_key is not None and _is_secret_key(parent_key):
++        # Preserve type for non-string values? Spec says preserve non-string
++        # values. That implies only redact string values.
++        return REDACTED_VALUE if isinstance(value, str) else value
++
++    if isinstance(value, Mapping):
++        return {k: _redact(v, str(k) if isinstance(k, str) else None) for k, v in value.items()}
++
++    # Avoid treating strings/bytes as sequences.
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++    if isinstance(value, tuple):
++        return tuple(_redact(v) for v in value)
++
++    if isinstance(value, set):
++        return {_redact(v) for v in value}
++
++    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
++        # Fallback for other sequence types: preserve as list.
++        return [_redact(v) for v in value]
++
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a redacted copy of an audit event."""
++
++    if not isinstance(event, Mapping):
++        raise TypeError("event must be a mapping")
++
++    return _redact(event)  # type: ignore[return-value]

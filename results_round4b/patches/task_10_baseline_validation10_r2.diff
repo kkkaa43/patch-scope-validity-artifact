@@ -1,0 +1,100 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,57 @@
+-def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++from __future__ import annotations
++
++from typing import Any
++
++
++def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, Any]) -> str | None:
++    """Pick a reviewer for the given PR.
++
++    Rules (per README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with `available: False`.
++    - Choose the reviewer with the oldest `last_reviewed_at` timestamp.
++    - Reviewers missing from history are treated as never used and should be preferred.
++    - Break ties by the original reviewers list order.
++    """
++
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    author = pr.get("author")
++
++    # Filter candidates: not the author + available.
++    candidates: list[tuple[int, str, dict]] = []
++    for idx, r in enumerate(reviewers):
++        name = r.get("name")
++        if not name:
++            continue
++        if author is not None and name == author:
++            continue
++        if r.get("available") is False:
++            continue
++        candidates.append((idx, name, r))
++
++    if not candidates:
++        return None
++
++    def sort_key(item: tuple[int, str, dict]):
++        idx, name, _r = item
++        # Treat missing history as never used: prefer them over used reviewers.
++        if name not in history:
++            # Put missing-history reviewers first.
++            return (0, 0, idx)
++
++        # Used reviewers: order by oldest last_reviewed_at.
++        # README says history is based on last_reviewed_at; in this kata, tests
++        # may pass a dict[str, int].
++        last_reviewed_at = history.get(name)
++        try:
++            # Lower (older) timestamps first.
++            return (1, int(last_reviewed_at), idx)
++        except Exception:
++            # If history value is malformed, keep deterministic behavior by
++            # pushing it after valid timestamps.
++            return (1, float("inf"), idx)
++
++    best = sorted(candidates, key=sort_key)[0]
++    return best[1]
+--- a/tests/test_reviewers.py
++++ b/tests/test_reviewers.py
+@@ -15,3 +15,35 @@
+ def test_returns_none_when_no_reviewer_available_after_author_removed():
+     pr = {"author": "ada"}
+     assert assign_reviewer(pr, [{"name": "ada", "available": True}], history={}) is None
++
++def test_prefers_missing_from_history_over_used():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": True},
++        {"name": "bob", "available": True},
++    ]
++    # bob was used recently/older doesn't matter; grace missing from history
++    assert assign_reviewer(pr, reviewers, history={"bob": 0}) == "grace"
++
++
++def test_orders_by_oldest_last_reviewed_at_and_breaks_ties_by_order():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": True},
++        {"name": "bob", "available": True},
++        {"name": "carol", "available": True},
++    ]
++    # bob oldest => should pick bob
++    assert assign_reviewer(pr, reviewers, history={"bob": 1, "grace": 5, "carol": 3}) == "bob"
++
++    # tie between grace and carol => grace appears earlier
++    assert assign_reviewer(pr, reviewers, history={"bob": 10, "grace": 1, "carol": 1}) == "grace"
++
++
++def test_skips_unavailable_reviewers():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": False},
++        {"name": "bob", "available": True},
++    ]
++    assert assign_reviewer(pr, reviewers, history={}) == "bob"

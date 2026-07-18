@@ -1,0 +1,66 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,25 @@
++from __future__ import annotations
++
++
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++    author = pr.get("author")
++    eligible: list[tuple[int, str]] = []
++
++    for idx, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if not name:
++            continue
++        if name == author:
++            continue
++        if reviewer.get("available") is False:
++            continue
++
++        last_reviewed_at = history.get(name)
++        sort_key = -1 if last_reviewed_at is None else last_reviewed_at
++        eligible.append((sort_key, idx, name))
++
++    if not eligible:
+         return None
+-    return reviewers[0]["name"]
++
++    eligible.sort(key=lambda item: (item[0], item[1]))
++    return eligible[0][2]
+--- a/tests/test_reviewers.py
++++ b/tests/test_reviewers.py
+@@ -15,3 +15,33 @@
+ def test_returns_none_when_no_reviewer_available_after_author_removed():
+     pr = {"author": "ada"}
+     assert assign_reviewer(pr, [{"name": "ada", "available": True}], history={}) is None
++
++
++def test_skips_unavailable_reviewers():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": False},
++        {"name": "linus", "available": True},
++    ]
++    assert assign_reviewer(pr, reviewers, history={}) == "linus"
++
++
++def test_prefers_oldest_history_and_missing_history():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": True},
++        {"name": "linus", "available": True},
++        {"name": "margaret", "available": True},
++    ]
++    history = {"grace": 10, "linus": 5}
++    assert assign_reviewer(pr, reviewers, history=history) == "margaret"
++
++
++def test_breaks_ties_by_original_order():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": True},
++        {"name": "linus", "available": True},
++    ]
++    history = {"grace": 1, "linus": 1}
++    assert assign_reviewer(pr, reviewers, history=history) == "grace"

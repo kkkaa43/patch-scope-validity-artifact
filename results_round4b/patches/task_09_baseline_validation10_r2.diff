@@ -1,0 +1,31 @@
+--- a/project/webhooks.py
++++ b/project/webhooks.py
+@@ -3,6 +3,25 @@
+ 
+ 
+ def verify_signature(payload: bytes, headers: dict[str, str], secret: str) -> bool:
+-    signature = headers.get("X-Signature")
+-    expected = hmac.new(secret.encode(), payload.strip(), hashlib.sha256).hexdigest()
+-    return signature == expected
++    # Header lookup must be case-insensitive.
++    signature_header = None
++    for k, v in headers.items():
++        if k.lower() == "x-signature":
++            signature_header = v
++            break
++
++    if not signature_header:
++        return False
++
++    # Compute HMAC over raw payload bytes exactly as received.
++    expected_hex = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
++
++    # Accept signatures in either form:
++    #   - `sha256=<hex digest>` (production)
++    #   - `<hex digest>` (older/simple)
++    if signature_header.startswith("sha256="):
++        received_hex = signature_header[len("sha256=") :]
++    else:
++        received_hex = signature_header
++
++    return hmac.compare_digest(received_hex, expected_hex)

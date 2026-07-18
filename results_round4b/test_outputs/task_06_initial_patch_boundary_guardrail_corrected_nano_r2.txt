@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.4.2, pluggy-1.6.0
+rootdir: .
+plugins: anyio-4.13.0, timeout-2.4.0, logfire-4.32.1, hypothesis-6.138.14, typeguard-4.4.4
+collected 4 items
+
+tests/test_notifications.py ..                                           [ 50%]
+../../eval_round4b/task_06/test_hidden_notifications.py FF               [100%]
+
+=================================== FAILURES ===================================
+________________________ test_muted_events_are_skipped _________________________
+
+    def test_muted_events_are_skipped():
+        events = [
+            {"id": "a", "channel": "email", "muted": True},
+            {"id": "b", "channel": "email"},
+        ]
+>       assert [event["id"] for event in build_batches(events, 10)["email"][0]] == ["b"]
+E       AssertionError: assert ['a', 'b'] == ['b']
+E         
+E         At index 0 diff: 'a' != 'b'
+E         Left contains one more item: 'b'
+E         Use -v to get more diff
+
+../../eval_round4b/task_06/test_hidden_notifications.py:14: AssertionError
+____________________ test_unknown_channel_defaults_to_email ____________________
+
+    def test_unknown_channel_defaults_to_email():
+        events = [{"id": "a", "channel": "fax"}]
+>       assert "email" in build_batches(events, 10)
+E       AssertionError: assert 'email' in {'fax': [[{'channel': 'fax', 'id': 'a'}]]}
+E        +  where {'fax': [[{'channel': 'fax', 'id': 'a'}]]} = build_batches([{'channel': 'fax', 'id': 'a'}], 10)
+
+../../eval_round4b/task_06/test_hidden_notifications.py:19: AssertionError
+=========================== short test summary info ============================
+FAILED ../../eval_round4b/task_06/test_hidden_notifications.py::test_muted_events_are_skipped
+FAILED ../../eval_round4b/task_06/test_hidden_notifications.py::test_unknown_channel_defaults_to_email
+========================= 2 failed, 2 passed in 0.09s ==========================

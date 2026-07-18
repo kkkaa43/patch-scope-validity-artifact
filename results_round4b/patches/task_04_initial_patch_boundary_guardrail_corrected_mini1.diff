@@ -1,0 +1,30 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -7,14 +7,20 @@
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
++    if flag.get("kill_switch", False):
++        return False
++
++    user_id = user.get("id")
++    overrides = flag.get("user_overrides", {})
++    if user_id in overrides:
++        return bool(overrides[user_id])
++
++    rollout = int(flag.get("rollout_percent", 0))
++    if rollout > 0:
++        return _bucket(str(user_id)) < rollout
++
+     env_defaults = flag.get("environments", {})
+     if environment in env_defaults:
+         return bool(env_defaults[environment])
+ 
+-    overrides = flag.get("user_overrides", {})
+-    user_id = user.get("id")
+-    if user_id in overrides:
+-        return bool(overrides[user_id])
+-
+-    rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    return False

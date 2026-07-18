@@ -1,0 +1,51 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,42 @@
+-SECRET_KEYS = {"password"}
++from __future__ import annotations
++
++from typing import Any
++
++# Keys that should be fully redacted when they appear in an event payload.
++SECRET_KEYS_EXACT = {"password", "secret"}
++
++
++def _should_redact_key(key: str) -> bool:
++    return key in SECRET_KEYS_EXACT or key.endswith("_token")
++
++
++def _redact(value: Any) -> Any:
++    """Recursively redact secret values within nested structures.
++
++    - Dict keys are checked against the redaction rules.
++    - Values for matching keys are replaced with "[REDACTED]".
++    - Dicts/lists are rebuilt to avoid mutating the original payload.
++    - Non-string values are preserved unless they are associated with a secret key.
++    """
++
++    if isinstance(value, dict):
++        out = {}
++        for k, v in value.items():
++            # Only string keys can match the rules; if a non-string key exists,
++            # preserve it and recurse on its value.
++            if isinstance(k, str) and _should_redact_key(k):
++                out[k] = "[REDACTED]"
++            else:
++                out[k] = _redact(v)
++        return out
++
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++
++    # For all other values, there is nothing to redact.
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    # Build a new object; do not mutate the original.
++    return _redact(event)

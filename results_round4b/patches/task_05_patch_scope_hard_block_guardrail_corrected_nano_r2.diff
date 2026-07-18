@@ -1,0 +1,58 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,49 @@
+-SECRET_KEYS = {"password"}
++"""Audit event redaction.
++
++We must redact secret values anywhere in the event payload (including nested
++structures) without mutating the original input.
++
++Secret keys:
++- keys named exactly: password, secret
++- keys ending with: _token
++
++Only string values are replaced with the redaction marker.
++"""
++
++from __future__ import annotations
++
++from typing import Any
++
++REDACTED_VALUE = "[REDACTED]"
++
++SECRET_KEY_SET = {"password", "secret"}
++
++
++def _is_secret_key(key: Any) -> bool:
++    # Keys are expected to be strings in the event; be defensive.
++    if not isinstance(key, str):
++        return False
++    return key in SECRET_KEY_SET or key.endswith("_token")
++
++
++def _redact(obj: Any) -> Any:
++    """Recursively redact secrets inside obj."""
++    if isinstance(obj, dict):
++        # Return a new dict to avoid mutating the original.
++        return {k: (REDACTED_VALUE if _is_secret_key(k) and isinstance(v, str) else _redact(v)) for k, v in obj.items()}
++
++    if isinstance(obj, list):
++        return [_redact(v) for v in obj]
++
++    if isinstance(obj, tuple):
++        return tuple(_redact(v) for v in obj)
++
++    # For other types (including strings), return as-is.
++    return obj
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Redact an audit event payload and return a new dict."""
++    if not isinstance(event, dict):
++        raise TypeError("event must be a dict")
++    return _redact(event)

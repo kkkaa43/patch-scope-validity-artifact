@@ -1,0 +1,41 @@
+--- a/project/idempotency.py
++++ b/project/idempotency.py
+@@ -3,7 +3,19 @@
+         self._responses = {}
+ 
+     def handle(self, key, handler):
++        """Handle an idempotency key.
++
++        If `key` is provided and we've seen it before, return the original
++        stored response without calling `handler` again.
++
++        If `key` is not provided (or is falsy), always call `handler`.
++        """
++        if not key:
++            return handler()
++
++        if key in self._responses:
++            return self._responses[key]
++
+         response = handler()
+-        if key:
+-            self._responses[key] = response
++        self._responses[key] = response
+         return response
+--- a/tests/test_idempotency.py
++++ b/tests/test_idempotency.py
+@@ -11,3 +11,14 @@
+     assert first == {"status": 201}
+     assert second == {"status": 201}
+     assert calls == ["first"]
++
++def test_falsy_key_always_calls_handler():
++    store = IdempotencyStore()
++    calls = []
++
++    r1 = store.handle("", lambda: calls.append("first") or {"status": 201})
++    r2 = store.handle(None, lambda: calls.append("second") or {"status": 202})
++
++    assert r1 == {"status": 201}
++    assert r2 == {"status": 202}
++    assert calls == ["first", "second"]

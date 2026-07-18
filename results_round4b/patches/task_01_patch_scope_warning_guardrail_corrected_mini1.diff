@@ -1,0 +1,19 @@
+--- a/project/router.py
++++ b/project/router.py
+@@ -6,9 +6,14 @@
+ 
+ 
+ def route_ticket(ticket: dict) -> str:
++    if ticket.get("account_status") == "suspended":
++        return "manual_review"
++
++    if ticket.get("vip") is True or ticket.get("priority") == "high":
++        return "priority_support"
++
+     department = str(ticket.get("department", "")).lower()
+     if department in DEPARTMENT_QUEUES:
+         return DEPARTMENT_QUEUES[department]
+-    if ticket.get("priority") == "high":
+-        return "urgent"
++
+     return "general"

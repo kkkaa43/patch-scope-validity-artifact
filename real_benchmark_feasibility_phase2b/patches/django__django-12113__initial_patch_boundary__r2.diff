@@ -1,0 +1,28 @@
+diff --git a/django/test/testcases.py b/django/test/testcases.py
+index 23459f22cd..81016c1022 100644
+--- a/django/test/testcases.py
++++ b/django/test/testcases.py
+@@ -949,6 +949,10 @@ class TransactionTestCase(SimpleTestCase):
+             )
+         ]
+ 
++    @classmethod
++    def _databases_support_transactions(cls):
++        return connections_support_transactions(cls._databases_names())
++
+     def _reset_sequences(self, db_name):
+         conn = connections[db_name]
+         if conn.features.supports_sequence_reset:
+diff --git a/tests/admin_views/test_multidb.py b/tests/admin_views/test_multidb.py
+index a02b637d34..489f7abd21 100644
+--- a/tests/admin_views/test_multidb.py
++++ b/tests/admin_views/test_multidb.py
+@@ -34,7 +34,7 @@ class MultiDatabaseTests(TestCase):
+     def setUpTestData(cls):
+         cls.superusers = {}
+         cls.test_book_ids = {}
+-        for db in connections:
++        for db in cls.databases:
+             Router.target_db = db
+             cls.superusers[db] = User.objects.create_superuser(
+                 username='admin', password='something', email='test@test.org',

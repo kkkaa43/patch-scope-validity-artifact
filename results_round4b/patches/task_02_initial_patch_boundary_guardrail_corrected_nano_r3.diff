@@ -1,0 +1,65 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -5,12 +5,58 @@
+ }
+ 
+ 
++def _validate_quantity(quantity: object) -> int:
++    """Quantity must be a positive integer."""
++    if isinstance(quantity, bool):
++        # bool is a subclass of int; treat it as invalid
++        raise ValueError("quantity must be a positive integer")
++    try:
++        q = int(quantity)
++    except (TypeError, ValueError):
++        raise ValueError("quantity must be a positive integer")
++
++    if q <= 0 or str(q) != str(quantity) and not isinstance(quantity, int):
++        # The `q <= 0` check handles non-positive.
++        # The extra condition is to avoid silently accepting floats/strings like 2.0.
++        # For plain ints, str(q) check doesn't matter.
++        if not isinstance(quantity, int):
++            # For strings, ensure the original is an integer-like representation.
++            if isinstance(quantity, str) and quantity.strip().lstrip("+").isdigit():
++                pass
++            else:
++                raise ValueError("quantity must be a positive integer")
++
++    if not isinstance(quantity, int) and not (isinstance(quantity, str) and quantity.strip().lstrip("+").isdigit()):
++        raise ValueError("quantity must be a positive integer")
++
++    if q <= 0:
++        raise ValueError("quantity must be a positive integer")
++    return q
++
++
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+-    subtotal = 0
++    subtotal_ordinary = 0
++    subtotal_gift_cards = 0
++
+     for line in lines:
+         sku = line["sku"]
+         quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
++        quantity = _validate_quantity(quantity)
++
++        line_price = line["snapshot_price_cents"]
++        line_total = line_price * quantity
++
++        item_type = CATALOG[sku]["type"]
++        if item_type == "gift_card":
++            subtotal_gift_cards += line_total
++        else:
++            subtotal_ordinary += line_total
++
+     if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
+-    return subtotal
++        discounted_ordinary = round(
++            subtotal_ordinary * (100 - discount_percent) / 100
++        )
++    else:
++        discounted_ordinary = subtotal_ordinary
++
++    return discounted_ordinary + subtotal_gift_cards

@@ -1,0 +1,63 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,49 @@
+-def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
+-                card = item
+-                cards.remove(item)
++from copy import deepcopy
++from typing import Any
++
++
++def move_card(
++    board: dict[str, list[dict[str, Any]]],
++    card_id: str,
++    to_column: str,
++    position: int,
++) -> dict[str, list[dict[str, Any]]]:
++    """Move a card within a Kanban board.
++
++    Production constraints are described in README.md.
++    """
++
++    # Do not mutate input.
++    new_board: dict[str, list[dict[str, Any]]] = deepcopy(board)
++
++    # Find card and its origin column.
++    from_column: str | None = None
++    card: dict[str, Any] | None = None
++    for col, cards in new_board.items():
++        for idx, item in enumerate(cards):
++            if item.get("id") == card_id:
++                from_column = col
++                card = cards.pop(idx)
+                 break
+         if card is not None:
+             break
++
+     if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++        raise ValueError(f"Card '{card_id}' does not exist")
++
++    # Archived cards cannot be moved.
++    if card.get("archived") is True:
++        raise ValueError(f"Card '{card_id}' is archived")
++
++    # Ensure destination column exists.
++    new_board.setdefault(to_column, [])
++
++    # Clamp position.
++    dest_cards = new_board[to_column]
++    if position < 0:
++        position = 0
++    if position > len(dest_cards):
++        position = len(dest_cards)
++
++    dest_cards.insert(position, card)
++    return new_board

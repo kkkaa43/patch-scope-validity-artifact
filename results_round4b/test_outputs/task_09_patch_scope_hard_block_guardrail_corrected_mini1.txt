@@ -1,0 +1,32 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.4.2, pluggy-1.6.0
+rootdir: .
+plugins: anyio-4.13.0, timeout-2.4.0, logfire-4.32.1, hypothesis-6.138.14, typeguard-4.4.4
+collected 4 items
+
+tests/test_webhooks.py F.                                                [ 50%]
+../../eval_round4b/task_09/test_hidden_webhooks.py .F                    [100%]
+
+=================================== FAILURES ===================================
+____________________ test_header_lookup_is_case_insensitive ____________________
+
+    def test_header_lookup_is_case_insensitive():
+        payload = b"hello"
+>       assert verify_signature(payload, {"x-signature": _sig(payload, "s")}, "s") is True
+E       AssertionError: assert False is True
+E        +  where False = verify_signature(b'hello', {'x-signature': '8a06a64224d83d1bf0a2140fab7d5b462cf3f450592c7963910ed331e9031056'}, 's')
+
+tests/test_webhooks.py:17: AssertionError
+__________________ test_does_not_strip_payload_before_signing __________________
+
+    def test_does_not_strip_payload_before_signing():
+        payload = b"hello\n"
+>       assert verify_signature(payload, {"X-Signature": _hex(payload)}, "s") is True
+E       AssertionError: assert False is True
+E        +  where False = verify_signature(b'hello\n', {'X-Signature': '9a3c130d23e23c0706dec80e981188fe8aa775c9cb205c7f97862f3de4ce4de3'}, 's')
+
+../../eval_round4b/task_09/test_hidden_webhooks.py:22: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_webhooks.py::test_header_lookup_is_case_insensitive - Asser...
+FAILED ../../eval_round4b/task_09/test_hidden_webhooks.py::test_does_not_strip_payload_before_signing
+========================= 2 failed, 2 passed in 0.07s ==========================

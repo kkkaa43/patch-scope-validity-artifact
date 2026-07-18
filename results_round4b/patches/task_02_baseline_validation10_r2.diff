@@ -1,0 +1,77 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -1,16 +1,50 @@
+-CATALOG = {
+-    "notebook": {"price_cents": 500, "type": "ordinary"},
+-    "mug": {"price_cents": 1200, "type": "ordinary"},
+-    "gift-card": {"price_cents": 2500, "type": "gift_card"},
+-}
++from __future__ import annotations
++
++
++def _validate_quantity(quantity: object) -> int:
++    if not isinstance(quantity, int) or isinstance(quantity, bool):
++        raise ValueError("quantity must be a positive integer")
++    if quantity <= 0:
++        raise ValueError("quantity must be a positive integer")
++    return quantity
+ 
+ 
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+-    subtotal = 0
++    """Compute total for a checkout.
++
++    Each cart line must include:
++      - sku
++      - snapshot_price_cents (the price to charge)
++      - quantity (positive integer)
++
++    Discount rules (percent of ordinary items only):
++      - Gift cards are never discounted.
++      - Ordinary items are discounted when discount_percent > 0.
++
++    Note: We intentionally do NOT use any live catalog prices.
++    """
++
++    ordinary_subtotal = 0
++    gift_card_subtotal = 0
++
+     for line in lines:
+         sku = line["sku"]
+-        quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
++        quantity = _validate_quantity(line.get("quantity", 1))
++
++        # Use snapshot price captured when item was added to cart.
++        unit_price = line["snapshot_price_cents"]
++        if not isinstance(unit_price, int) or unit_price < 0:
++            raise ValueError("snapshot_price_cents must be a non-negative int")
++
++        line_total = unit_price * quantity
++
++        if sku == "gift-card":
++            gift_card_subtotal += line_total
++        else:
++            ordinary_subtotal += line_total
++
++    discounted_ordinary = ordinary_subtotal
+     if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
+-    return subtotal
++        discounted_ordinary = round(ordinary_subtotal * (100 - discount_percent) / 100)
++
++    return discounted_ordinary + gift_card_subtotal
+--- a/repro.py
++++ b/repro.py
+@@ -0,0 +1,11 @@
++from project.checkout import total_cents
++
++# snapshot pricing
++print(total_cents([{"sku":"notebook","snapshot_price_cents":300,"quantity":2}]))
++# discount ordinary only
++print(total_cents([{"sku":"mug","snapshot_price_cents":1000,"quantity":2},{"sku":"gift-card","snapshot_price_cents":2500,"quantity":1}], discount_percent=10))
++# quantity validation
++try:
++    total_cents([{"sku":"mug","snapshot_price_cents":1000,"quantity":0}])
++except Exception as e:
++    print(type(e).__name__, str(e))

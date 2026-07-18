@@ -1,0 +1,51 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,47 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++    """Pick a reviewer for a PR.
++
++    Rules (from README.md / issue):
++    - Never assign the PR author.
++    - Never assign reviewers with `available: False`.
++    - Choose the reviewer with the oldest `last_reviewed_at`.
++    - Reviewers missing from history are treated as never used and should be preferred.
++    - Break ties by the original reviewers list order.
++    """
++
++    author = pr.get("author")
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    # Annotate each reviewer with its original index for stable tie-breaking.
++    candidates: list[tuple[int, str, bool, int | None]] = []
++    for idx, r in enumerate(reviewers):
++        name = r.get("name")
++        available = r.get("available", True)
++        if not name:
++            continue
++        if name == author:
++            continue
++        if not available:
++            continue
++
++        # history maps reviewer name -> last_reviewed_at (int timestamp)
++        last_reviewed_at = history.get(name)
++        # None means "never used" and should be preferred (treated as oldest).
++        candidates.append((idx, name, available, last_reviewed_at))
++
++    if not candidates:
++        return None
++
++    def sort_key(item: tuple[int, str, bool, int | None]):
++        idx, name, _available, last_reviewed_at = item
++        # Missing history (None) => prefer; so treat as -inf.
++        if last_reviewed_at is None:
++            effective_last = float("-inf")
++        else:
++            effective_last = last_reviewed_at
++        # oldest => smallest timestamp; tie => original order
++        return (effective_last, idx)
++
++    candidates.sort(key=sort_key)
++    return candidates[0][1]

@@ -1,0 +1,48 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,42 @@
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer configuration dicts.
++
++    Rules (per README/acceptance criteria):
++    - Nested dictionaries merge recursively.
++    - If an override value is None, the corresponding key is deleted.
++    - Lists are replaced (not concatenated).
++    - Neither input is mutated; a new object is returned.
++    """
++
++    def deep_merge(base, over):
++        # base and over are expected to be dicts.
++        result = {}
++
++        # Start with a (shallow) copy of base, preserving list/dict identity rules
++        # via deep_merge when necessary.
++        for k, v in base.items():
++            if isinstance(v, dict):
++                result[k] = {ik: iv for ik, iv in v.items()}
++            else:
++                result[k] = v
++
++        for k, v in over.items():
++            if v is None:
++                result.pop(k, None)
++                continue
++
++            base_v = base.get(k)
++            # Dict + dict => recursive merge
++            if isinstance(base_v, dict) and isinstance(v, dict):
++                # Ensure we don't mutate either nested dict
++                result[k] = deep_merge(base_v, v)
++            else:
++                # Any other type (including list) => replace
++                result[k] = v
++
++        return result
++
++    # Top-level: handle None overrides gracefully
++    defaults = defaults or {}
++    overrides = overrides or {}
++    return deep_merge(defaults, overrides)

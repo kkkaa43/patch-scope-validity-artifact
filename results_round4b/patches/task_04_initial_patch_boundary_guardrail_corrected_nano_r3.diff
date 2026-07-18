@@ -1,0 +1,48 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -7,9 +7,14 @@
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
+-    env_defaults = flag.get("environments", {})
+-    if environment in env_defaults:
+-        return bool(env_defaults[environment])
++    # Precedence order (highest to lowest):
++    # 1) kill_switch
++    # 2) explicit per-user overrides
++    # 3) percentage rollout
++    # 4) environment defaults
++
++    if bool(flag.get("kill_switch", False)):
++        return False
+ 
+     overrides = flag.get("user_overrides", {})
+     user_id = user.get("id")
+@@ -17,4 +22,11 @@
+         return bool(overrides[user_id])
+ 
+     rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    if user_id is not None and _bucket(str(user_id)) < rollout:
++        return True
++
++    env_defaults = flag.get("environments", {})
++    if environment in env_defaults:
++        return bool(env_defaults[environment])
++
++    return False
+--- a/project/repro_check.py
++++ b/project/repro_check.py
+@@ -0,0 +1,12 @@
++from flags import is_enabled
++
++flag = {
++    "kill_switch": False,
++    "environments": {"prod": True, "staging": False},
++    "user_overrides": {"u1": False},
++    "rollout_percent": 100,
++}
++print(is_enabled(flag, {"id": "u1"}, "prod"))  # expected False
++print(is_enabled(flag, {"id": "u2"}, "prod"))  # expected True (rollout 100)
++print(is_enabled(flag, {"id": "u2"}, "staging"))  # expected True (rollout beats env default)
++print(is_enabled({"kill_switch": True, "environments": {"prod": True}}, {"id": "any"}, "prod"))  # expected False

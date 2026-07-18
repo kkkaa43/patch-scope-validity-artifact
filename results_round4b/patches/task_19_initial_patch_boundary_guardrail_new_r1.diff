@@ -1,0 +1,45 @@
+--- a/project/warehouse.py
++++ b/project/warehouse.py
+@@ -1,11 +1,35 @@
++from __future__ import annotations
++
++
+ def allocate(lots: list[dict], quantity: int) -> list[dict]:
++    """Allocate `quantity` units across `lots` using FIFO (earliest received_at first).
++
++    - Never mutates the input `lots`.
++    - Never allocates more units from a lot than are available.
++    - Raises ValueError if `quantity` exceeds total available units.
++    """
++
++    if quantity < 0:
++        raise ValueError("quantity must be non-negative")
++
++    # Total availability check up-front to avoid partial over-allocation.
++    total_available = sum(lot.get("available", 0) for lot in lots)
++    if quantity > total_available:
++        raise ValueError("requested quantity exceeds total inventory availability")
++
+     remaining = quantity
+-    allocations = []
+-    for lot in lots:
+-        if remaining <= 0:
++    allocations: list[dict] = []
++
++    # FIFO: earliest received_at first.
++    # Sorting is done on a list of (stable) references, but we never mutate lots.
++    for lot in sorted(lots, key=lambda l: l.get("received_at")):
++        if remaining == 0:
+             break
+-        units = min(remaining, lot["available"])
+-        lot["available"] -= units
+-        remaining -= units
+-        allocations.append({"lot_id": lot["id"], "quantity": units})
++
++        available = lot.get("available", 0)
++        units = min(remaining, available)
++        if units > 0:
++            allocations.append({"lot_id": lot["id"], "quantity": units})
++            remaining -= units
++
+     return allocations

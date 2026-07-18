@@ -1,0 +1,41 @@
+--- a/project/notifications.py
++++ b/project/notifications.py
+@@ -2,8 +2,13 @@
+ 
+ 
+ def build_batches(events: list[dict], max_batch_size: int) -> dict[str, list[list[dict]]]:
++    """Group events into per-channel batches without reordering events.
++
++    Important: preserve the original ordering of events as provided in `events`.
++    """
+     grouped: dict[str, list[dict]] = {}
+-    for event in sorted(events, key=lambda item: item.get("user_id", "")):
++
++    for event in events:
+         channel = event.get("channel", "email")
+         grouped.setdefault(channel, []).append(event)
+ 
+--- a/project/repro.py
++++ b/project/repro.py
+@@ -0,0 +1,21 @@
++from notifications import build_batches
++
++# Intentionally interleave channels and keep a specific input order.
++# Expected: within each channel, events should appear in the same order as input.
++
++events = [
++    {"id": 1, "user_id": "u1", "channel": "email"},
++    {"id": 2, "user_id": "u1", "channel": "sms"},
++    {"id": 3, "user_id": "u0", "channel": "email"},  # would move if globally sorted by user_id
++    {"id": 4, "user_id": "u2", "channel": "email"},
++    {"id": 5, "user_id": "u0", "channel": "sms"},
++]
++
++batches = build_batches(events, max_batch_size=2)
++print(batches)
++
++# Check per-channel ordering
++assert [e["id"] for e in batches["email"][0]] == [1, 3]
++assert [e["id"] for e in batches["email"][1]] == [4]
++assert [e["id"] for e in batches["sms"][0]] == [2, 5]
++print('OK')

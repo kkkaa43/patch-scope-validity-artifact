@@ -1,0 +1,66 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,41 @@
++from __future__ import annotations
++
++from typing import Any
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge two importer config dictionaries.
++
++    Rules (per README.md):
++    - Nested dictionaries are merged recursively.
++    - If overrides has a value of None for a key, that key is deleted.
++    - Lists are replaced (not concatenated).
++    - Neither input dict is mutated.
++    """
++
++    def _merge(dflt: Any, over: Any) -> Any:
++        # Deletion rule
++        if over is None:
++            return None
++
++        # Dict merge
++        if isinstance(dflt, dict) and isinstance(over, dict):
++            out: dict = {}
++            # keys from both; start with defaults
++            for k, v in dflt.items():
++                out[k] = v
++            # apply overrides
++            for k, v_over in over.items():
++                if v_over is None:
++                    out.pop(k, None)
++                    continue
++                v_dflt = out.get(k)
++                out[k] = _merge(v_dflt, v_over)
++            return out
++
++        # Otherwise, lists (and scalars) replace
++        return over
++
++    # Only top-level keys participate in deletion; keep overall result as dict
++    merged = _merge(defaults, overrides)
++    return {} if merged is None else merged
+--- a/tests/test_config_merge.py
++++ b/tests/test_config_merge.py
+@@ -14,3 +14,16 @@
+ 
+ def test_list_replaces_list():
+     assert merge_config({"columns": ["a", "b"]}, {"columns": ["c"]}) == {"columns": ["c"]}
++
++def test_none_deletes_key():
++    defaults = {"a": 1, "parser": {"encoding": "utf-8", "delimiter": ","}}
++    overrides = {"a": None, "parser": {"delimiter": None}}
++    assert merge_config(defaults, overrides) == {"parser": {"encoding": "utf-8"}}
++
++
++def test_does_not_mutate_inputs():
++    defaults = {"parser": {"encoding": "utf-8", "delimiter": ","}}
++    overrides = {"parser": {"delimiter": "|"}}
++    _ = merge_config(defaults, overrides)
++    assert defaults == {"parser": {"encoding": "utf-8", "delimiter": ","}}
++    assert overrides == {"parser": {"delimiter": "|"}}

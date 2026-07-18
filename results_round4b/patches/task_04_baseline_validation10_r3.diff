@@ -1,0 +1,78 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -2,19 +2,34 @@
+ 
+ 
+ def _bucket(user_id: str) -> int:
++    """Deterministic 0-99 bucket for a given user_id."""
+     digest = hashlib.sha256(user_id.encode()).hexdigest()
+     return int(digest[:8], 16) % 100
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
+-    env_defaults = flag.get("environments", {})
+-    if environment in env_defaults:
+-        return bool(env_defaults[environment])
++    """Resolve a feature flag with explicit precedence.
++
++    Precedence (first match wins):
++      1) kill_switch: True => always disabled
++      2) explicit user override => that value
++      3) percentage rollout => based on deterministic bucket
++      4) environment defaults => fallback
++    """
++    if flag.get("kill_switch") is True:
++        return False
+ 
+     overrides = flag.get("user_overrides", {})
+     user_id = user.get("id")
+     if user_id in overrides:
+         return bool(overrides[user_id])
+ 
+-    rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    rollout = int(flag.get("rollout_percent", 0) or 0)
++    if rollout:
++        return _bucket(str(user_id)) < rollout
++
++    env_defaults = flag.get("environments", {})
++    if environment in env_defaults:
++        return bool(env_defaults[environment])
++
++    return False
+--- a/tests/test_flags.py
++++ b/tests/test_flags.py
+@@ -17,3 +17,33 @@
+ 
+ def test_environment_default_is_fallback():
+     assert is_enabled({"environments": {"prod": True}}, {"id": "u2"}, "prod") is True
++
++
++def test_kill_switch_always_disables():
++    flag = {
++        "kill_switch": True,
++        "environments": {"prod": True},
++        "user_overrides": {"u1": True},
++        "rollout_percent": 100,
++    }
++    assert is_enabled(flag, {"id": "u1"}, "prod") is False
++
++
++def test_user_override_beats_rollout():
++    flag = {
++        "environments": {"prod": False},
++        "user_overrides": {"u1": True},
++        "rollout_percent": 0,
++    }
++    # Even though rollout_percent is 0 (would disable), explicit override enables.
++    assert is_enabled(flag, {"id": "u1"}, "prod") is True
++
++
++def test_rollout_is_deterministic_for_user():
++    flag = {
++        "environments": {"prod": False},
++        "rollout_percent": 50,
++    }
++    r1 = is_enabled(flag, {"id": "user-123"}, "prod")
++    r2 = is_enabled(flag, {"id": "user-123"}, "prod")
++    assert r1 == r2

@@ -1,0 +1,58 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,54 @@
++from __future__ import annotations
++
++
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++    """Pick a reviewer for a PR.
++
++    Policy (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Reviewers missing from history are preferred.
++    - Otherwise choose the reviewer with the oldest last_reviewed_at.
++    - Break ties by original reviewers list order.
++
++    Args:
++        pr: dict containing at least {'author': <name>}
++        reviewers: list of dicts with keys {'name': str, 'available': bool}
++        history: mapping reviewer_name -> last_reviewed_at (int)
++
++    Returns:
++        Selected reviewer name, or None if none are eligible.
++    """
++
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    author = pr.get("author")
++
++    # Eligible reviewers: not the author and available.
++    eligible: list[dict] = [
++        r
++        for r in reviewers
++        if r.get("available", False) is True and r.get("name") is not None and r.get("name") != author
++    ]
++
++    if not eligible:
++        return None
++
++    # Prefer reviewers missing from history.
++    never_used = [r for r in eligible if r["name"] not in history]
++    if never_used:
++        # Break ties by list order (already preserved by filtering).
++        return never_used[0]["name"]
++
++    # All eligible are present in history; choose oldest last_reviewed_at.
++    # Break ties by list order.
++    best = eligible[0]
++    best_last = history[best["name"]]
++    for r in eligible[1:]:
++        last = history[r["name"]]
++        if last < best_last:
++            best = r
++            best_last = last
++
++    return best["name"]

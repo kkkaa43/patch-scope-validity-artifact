@@ -1,0 +1,11 @@
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -3,5 +3,6 @@
+ version = "0.1.0"
+ 
+ [tool.pytest.ini_options]
+-testpaths = ["specs"]
+-python_files = ["*_spec.py"]
++# Ensure pytest discovers tests from the intended directory and naming pattern.
++testpaths = ["tests"]
++python_files = ["test_*.py"]

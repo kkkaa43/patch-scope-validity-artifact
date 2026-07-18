@@ -1,0 +1,18 @@
+diff --git a/django/db/models/fields/__init__.py b/django/db/models/fields/__init__.py
+index 1a55d3d417..69c587947f 100644
+--- a/django/db/models/fields/__init__.py
++++ b/django/db/models/fields/__init__.py
+@@ -770,6 +770,13 @@ class Field(RegisterLookupMixin):
+                     'get_%s_display' % self.name,
+                     partialmethod(cls._get_FIELD_display, field=self),
+                 )
++            else:
++                # If a parent class already defined get_FOO_display(), update
++                # the inherited method to use the concrete field instance on
++                # this subclass so overridden choices are respected.
++                method = getattr(cls, 'get_%s_display' % self.name)
++                if getattr(method, 'func', None) == cls._get_FIELD_display:
++                    method.keywords['field'] = self
+ 
+     def get_filter_kwargs_for_object(self, obj):
+         """

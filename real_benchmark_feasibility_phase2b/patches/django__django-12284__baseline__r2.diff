@@ -1,0 +1,45 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+index 8ea6c05ef9..1d64f59a4e 100644
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):
+ 
+     def _get_FIELD_display(self, field):
+         value = getattr(self, field.attname)
+-        choices_dict = dict(make_hashable(field.flatchoices))
++        # Use the field's current choices if available so inherited models that
++        # override choices get the correct display value.
++        choices = getattr(field, 'choices', None)
++        if choices is None:
++            choices = field.flatchoices
++        choices_dict = dict(make_hashable(choices))
+         # force_str() to coerce lazy strings.
+         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)
+ 
+diff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py
+index a3b805409c..36600dcb88 100644
+--- a/tests/model_fields/tests.py
++++ b/tests/model_fields/tests.py
+@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):
+         self.assertIsInstance(val, str)
+         self.assertEqual(val, 'translated')
+ 
++    def test_get_FIELD_display_inherited_choices(self):
++        class Parent(models.Model):
++            foo_choice = [("A", "output1"), ("B", "output2")]
++            field_foo = models.CharField(max_length=254, choices=foo_choice)
++
++            class Meta:
++                abstract = True
++
++        class Child(Parent):
++            foo_choice = [("A", "output1"), ("B", "output2"), ("C", "output3")]
++            field_foo = models.CharField(max_length=254, choices=foo_choice)
++
++        self.assertEqual(Child(field_foo="A").get_field_foo_display(), "output1")
++        self.assertEqual(Child(field_foo="B").get_field_foo_display(), "output2")
++        self.assertEqual(Child(field_foo="C").get_field_foo_display(), "output3")
++
+     def test_overriding_FIELD_display(self):
+         class FooBar(models.Model):
+             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])

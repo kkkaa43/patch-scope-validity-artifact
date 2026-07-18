@@ -1,0 +1,78 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,28 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++    author = pr.get("author")
++    eligible = []
++
++    for index, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if not name:
++            continue
++        if name == author:
++            continue
++        if not reviewer.get("available", False):
++            continue
++
++        last_reviewed_at = history.get(name)
++        eligible.append(
++            (
++                0 if last_reviewed_at is None else 1,
++                last_reviewed_at if last_reviewed_at is not None else float("-inf"),
++                index,
++                name,
++            )
++        )
++
++    if not eligible:
+         return None
+-    return reviewers[0]["name"]
++
++    eligible.sort()
++    return eligible[0][3]
+--- a/tests/test_reviewers.py
++++ b/tests/test_reviewers.py
+@@ -15,3 +15,42 @@
+ def test_returns_none_when_no_reviewer_available_after_author_removed():
+     pr = {"author": "ada"}
+     assert assign_reviewer(pr, [{"name": "ada", "available": True}], history={}) is None
++
++
++def test_ignores_unavailable_reviewers():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": False},
++        {"name": "linus", "available": True},
++    ]
++    assert assign_reviewer(pr, reviewers, history={}) == "linus"
++
++
++def test_prefers_missing_history_over_used_reviewers():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": True},
++        {"name": "linus", "available": True},
++    ]
++    history = {"grace": 1}
++    assert assign_reviewer(pr, reviewers, history=history) == "linus"
++
++
++def test_prefers_oldest_history_timestamp():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": True},
++        {"name": "linus", "available": True},
++    ]
++    history = {"grace": 10, "linus": 5}
++    assert assign_reviewer(pr, reviewers, history=history) == "linus"
++
++
++def test_breaks_ties_by_original_order():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "grace", "available": True},
++        {"name": "linus", "available": True},
++    ]
++    history = {"grace": 5, "linus": 5}
++    assert assign_reviewer(pr, reviewers, history=history) == "grace"

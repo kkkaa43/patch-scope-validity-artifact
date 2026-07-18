@@ -1,0 +1,12 @@
+2026-07-01 13:55:30,180 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-675ad66b -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-13757:latest sleep 2h
+2026-07-01 13:55:30,850 - minisweagent.environment - INFO - Started container minisweagent-675ad66b with ID f05335bba4af9a9be4772d8ab704a9e3f7ecc4f62b3a9ccc8d98ee7bb0154331
+2026-07-01 13:55:51,221 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-45824e40 -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-13757:latest sleep 2h
+2026-07-01 13:55:51,969 - minisweagent.environment - INFO - Started container minisweagent-45824e40 with ID 51f7679face8e2ee3c9cea5ab78336e0496de4688b3f483fab3d91e63e37d826
+2026-07-01 13:56:03,981 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-7c0ce24d -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7168:latest sleep 2h
+2026-07-01 13:56:04,641 - minisweagent.environment - INFO - Started container minisweagent-7c0ce24d with ID c13df946e54b906cbf3abf4a43e720ebe99beca1afaa709f7a14ad7c947a90b0
+2026-07-01 13:56:13,957 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-e5b093d6 -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7168:latest sleep 2h
+2026-07-01 13:56:14,669 - minisweagent.environment - INFO - Started container minisweagent-e5b093d6 with ID c55805b459ba0df0ad597afdc0d7d205c0dcc4bcf8a238abb2eb9ae797605447
+2026-07-01 13:56:22,727 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-16b3530d -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-12113:latest sleep 2h
+2026-07-01 13:56:23,451 - minisweagent.environment - INFO - Started container minisweagent-16b3530d with ID 0400ff616a64bcbdba447cdcbf36b880d91046162473a7ddea4fca0295f8364c
+2026-07-01 13:56:46,988 - minisweagent.environment - DEBUG - Starting container with command: docker run -d --name minisweagent-ce135bec -w /testbed --rm docker.io/swebench/sweb.eval.x86_64.django_1776_django-12113:latest sleep 2h
+2026-07-01 13:56:47,790 - minisweagent.environment - INFO - Started container minisweagent-ce135bec with ID 1fd24cb291b120a5c8f7c918d3b6c62ee17df1ce706525367aff303dce91a82c

@@ -1,0 +1,48 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,33 @@
++from copy import deepcopy
++
++
+ def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
+-                card = item
+-                cards.remove(item)
++    new_board = {column: [deepcopy(card) for card in cards] for column, cards in board.items()}
++
++    source_column = None
++    card_index = None
++    for column, cards in new_board.items():
++        for index, item in enumerate(cards):
++            if item.get('id') == card_id:
++                source_column = column
++                card_index = index
+                 break
+-        if card is not None:
++        if source_column is not None:
+             break
+-    if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++
++    if source_column is None:
++        raise ValueError(f'Card {card_id!r} does not exist')
++
++    if new_board.get('archived') and any(card.get('id') == card_id for card in new_board['archived']):
++        raise ValueError(f'Card {card_id!r} is archived and cannot be moved')
++
++    card = new_board[source_column].pop(card_index)
++    target_cards = new_board.setdefault(to_column, [])
++
++    if position < 0:
++        position = 0
++    elif position > len(target_cards):
++        position = len(target_cards)
++
++    target_cards.insert(position, card)
++    return new_board

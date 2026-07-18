@@ -1,0 +1,14 @@
+--- a/project/idempotency.py
++++ b/project/idempotency.py
+@@ -3,6 +3,11 @@
+         self._responses = {}
+ 
+     def handle(self, key, handler):
++        # Idempotency: if we have a stored response for this key, return it
++        # without invoking the handler again.
++        if key and key in self._responses:
++            return self._responses[key]
++
+         response = handler()
+         if key:
+             self._responses[key] = response

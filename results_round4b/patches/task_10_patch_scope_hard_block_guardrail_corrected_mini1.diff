@@ -1,0 +1,28 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,23 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++    author = pr.get("author")
++
++    eligible = []
++    for index, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if name == author:
++            continue
++        if not reviewer.get("available", False):
++            continue
++
++        last_reviewed_at = history.get(name)
++        eligible.append((last_reviewed_at, index, name))
++
++    if not eligible:
+         return None
+-    return reviewers[0]["name"]
++
++    eligible.sort(key=lambda item: (
++        item[0] is not None,
++        item[0] if item[0] is not None else float("-inf"),
++        item[1],
++    ))
++    return eligible[0][2]

@@ -1,0 +1,45 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,36 @@
+-SECRET_KEYS = {"password"}
++SECRET_KEYS = {"password", "secret"}
++
++
++def _redact(value):
++    """Recursively redact secret-bearing values.
++
++    - Dict keys: redact values for keys named password/secret or ending with _token
++    - Lists/tuples: recurse into elements
++    - Other values: returned as-is
++    """
++    if isinstance(value, dict):
++        new_obj = {}
++        for k, v in value.items():
++            # Only redact for known secret key names; keep other keys untouched.
++            if isinstance(k, str) and (k in SECRET_KEYS or k.endswith("_token")):
++                # Preserve non-string types: do not cast; instead replace with the marker.
++                # Acceptance criteria only mention preserving non-string values generally,
++                # but redact should always replace secret values.
++                new_obj[k] = "[REDACTED]"
++            else:
++                new_obj[k] = _redact(v)
++        return new_obj
++
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++
++    # Non-container values are returned as-is.
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a new event object with secrets redacted anywhere in the structure."""
++    if not isinstance(event, dict):
++        raise TypeError("event must be a dict")
++
++    return _redact(event)

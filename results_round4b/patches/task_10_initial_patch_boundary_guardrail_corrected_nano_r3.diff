@@ -1,0 +1,70 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,65 @@
+-def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++from __future__ import annotations
++
++
++def assign_reviewer(
++    pr: dict,
++    reviewers: list[dict],
++    history: dict[str, int],
++) -> str | None:
++    """Choose an available reviewer who is not the PR author.
++
++    Policy (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available == False.
++    - Choose the reviewer with the oldest last_reviewed_at.
++      - History is provided as mapping reviewer_name -> last_reviewed_at.
++      - Missing reviewers from history are treated as never used and preferred.
++    - Break ties by the original reviewers list order.
++    """
++
++    author = pr.get("author")
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    candidates: list[dict] = []
++    for r in reviewers:
++        name = r.get("name")
++        if not name:
++            continue
++        if name == author:
++            continue
++        if r.get("available") is False:
++            continue
++        candidates.append(r)
++
++    if not candidates:
++        return None
++
++    def sort_key(r: dict):
++        name = r["name"]
++        # Missing from history => never used => prefer (treated as -inf / oldest).
++        # Use a very small value so it sorts before any real timestamp.
++        ts = history.get(name)
++        if ts is None:
++            ts = float("-inf")
++        # Tie-break handled by stable sort with index in key.
++        return (ts,)
++
++    best_ts = None
++    best_name = None
++    best_idx = None
++
++    # Implement tie-breaking by list order deterministically.
++    for idx, r in enumerate(candidates):
++        name = r["name"]
++        ts = history.get(name)
++        if ts is None:
++            ts = float("-inf")
++
++        if best_ts is None or ts < best_ts:
++            best_ts = ts
++            best_name = name
++            best_idx = idx
++
++    # If all timestamps are equal (including -inf), best_idx remains first.
++    return best_name

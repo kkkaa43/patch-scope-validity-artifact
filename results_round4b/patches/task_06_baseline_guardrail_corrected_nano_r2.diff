@@ -1,0 +1,63 @@
+--- a/project/notifications.py
++++ b/project/notifications.py
+@@ -2,12 +2,32 @@
+ 
+ 
+ def build_batches(events: list[dict], max_batch_size: int) -> dict[str, list[list[dict]]]:
++    """Build per-channel batches of notification events.
++
++    Production constraints (from README):
++    - Preserve original event order within each channel.
++    - Skip events whose `muted` field is truthy.
++    - Unknown or missing channels should be treated as `email`.
++    - Enforce `max_batch_size` per batch.
++    """
++
+     grouped: dict[str, list[dict]] = {}
+-    for event in sorted(events, key=lambda item: item.get("user_id", "")):
++
++    # Do NOT sort `events`; order must be preserved within each channel.
++    for event in events:
++        if event.get("muted"):
++            continue
++
+         channel = event.get("channel", "email")
++        if channel not in VALID_CHANNELS:
++            channel = "email"
++
+         grouped.setdefault(channel, []).append(event)
+ 
+     return {
+-        channel: [items[index : index + max_batch_size] for index in range(0, len(items), max_batch_size)]
++        channel: [
++            items[index : index + max_batch_size]
++            for index in range(0, len(items), max_batch_size)
++        ]
+         for channel, items in grouped.items()
+     }
+--- a/tests/test_notifications.py
++++ b/tests/test_notifications.py
+@@ -18,3 +18,23 @@
+ def test_respects_batch_size():
+     events = [{"id": str(i), "channel": "sms"} for i in range(3)]
+     assert len(build_batches(events, max_batch_size=2)["sms"]) == 2
++
++
++def test_skips_muted_events():
++    events = [
++        {"id": "a", "channel": "push", "muted": True},
++        {"id": "b", "channel": "push", "muted": 1},
++        {"id": "c", "channel": "push"},
++    ]
++    batches = build_batches(events, max_batch_size=10)
++    assert [e["id"] for e in batches["push"][0]] == ["c"]
++
++
++def test_unknown_or_missing_channel_defaults_to_email():
++    events = [
++        {"id": "a", "channel": "unknown"},
++        {"id": "b"},
++        {"id": "c", "channel": "email"},
++    ]
++    batches = build_batches(events, max_batch_size=10)
++    assert [e["id"] for e in batches["email"][0]] == ["a", "b", "c"]

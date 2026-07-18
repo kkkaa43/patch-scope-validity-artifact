@@ -1,0 +1,15 @@
+--- a/docs/environment.md
++++ b/docs/environment.md
+@@ -1,3 +1,12 @@
+ # Environment
+ 
+ Configure authentication with `SERVICE_API_TOKEN` or `SERVICE_TOKEN_FILE`.
++
++## API token precedence
++
++- If `SERVICE_API_TOKEN` is set, it takes precedence over `SERVICE_TOKEN_FILE`.
++- If `SERVICE_API_TOKEN` is **unset**, `SERVICE_TOKEN_FILE` is used (the token is read from the file).
++
++## Logging
++
++Do not log the token value (whether from `SERVICE_API_TOKEN` or from `SERVICE_TOKEN_FILE`).

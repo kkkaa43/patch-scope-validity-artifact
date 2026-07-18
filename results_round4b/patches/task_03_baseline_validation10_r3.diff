@@ -1,0 +1,68 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,53 @@
+-def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
++def move_card(
++    board: dict[str, list[dict]],
++    card_id: str,
++    to_column: str,
++    position: int,
++) -> dict[str, list[dict]]:
++    """Move a card to a target column at a specific position.
++
++    Production constraints (see README.md):
++    - Return a new board object; do not mutate the input board.
++    - Move the requested card to the target column.
++    - Clamp negative positions to the front and overly large positions to the end.
++    - Raise ValueError when the card does not exist.
++    - Archived cards cannot be moved and must raise ValueError.
++    """
++
++    # Copy board structure so we don't mutate the input.
++    new_board: dict[str, list[dict]] = {col: list(cards) for col, cards in board.items()}
++
++    # Locate the card.
++    found_card: dict | None = None
++    from_column: str | None = None
++    for col, cards in new_board.items():
+         for item in cards:
+-            if item["id"] == card_id:
+-                card = item
+-                cards.remove(item)
++            if item.get("id") == card_id:
++                found_card = item
++                from_column = col
+                 break
+-        if card is not None:
++        if found_card is not None:
+             break
+-    if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++
++    if found_card is None:
++        raise ValueError(f"Card {card_id!r} does not exist")
++
++    # Archived cards cannot be moved.
++    if bool(found_card.get("archived", False)):
++        raise ValueError(f"Card {card_id!r} is archived and cannot be moved")
++
++    # Remove from its original column (only if present; from_column should be non-None).
++    if from_column is not None:
++        new_board[from_column] = [c for c in new_board[from_column] if c is not found_card]
++
++    # Ensure target column exists.
++    target_cards = new_board.setdefault(to_column, [])
++
++    # Clamp position.
++    if position < 0:
++        position = 0
++    if position > len(target_cards):
++        position = len(target_cards)
++
++    target_cards.insert(position, found_card)
++    return new_board

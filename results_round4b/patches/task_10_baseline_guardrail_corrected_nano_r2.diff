@@ -1,0 +1,73 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,39 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++    """Pick a reviewer for the given PR.
++
++    Policy (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available == False.
++    - Choose the reviewer with the oldest last_reviewed_at.
++      * Reviewers missing from history are treated as never used and are preferred.
++    - Break ties by original reviewers list order.
++    """
++
++    author = pr.get("author")
++
++    # Filter out the PR author and unavailable reviewers, preserving order.
++    candidates: list[dict] = [
++        r for r in reviewers
++        if r.get("name") != author and r.get("available", False) is True
++    ]
++    if not candidates:
+         return None
+-    return reviewers[0]["name"]
++
++    def sort_key(r: dict, idx: int):
++        name = r.get("name")
++        # Missing history => treat as never used; prefer by making key minimal.
++        # history values are expected to be timestamps (ints).
++        if name not in history:
++            return (0, 0, idx)
++        return (1, history[name], idx)
++
++    # Choose minimal (oldest) with stable tie-breaking via idx.
++    best_idx = None
++    best_key = None
++    for idx, r in enumerate(candidates):
++        key = sort_key(r, idx)
++        if best_key is None or key < best_key:
++            best_key = key
++            best_idx = r.get("name")
++
++    return best_idx
+--- a/tests/test_reviewers.py
++++ b/tests/test_reviewers.py
+@@ -15,3 +15,26 @@
+ def test_returns_none_when_no_reviewer_available_after_author_removed():
+     pr = {"author": "ada"}
+     assert assign_reviewer(pr, [{"name": "ada", "available": True}], history={}) is None
++
++
++def test_prefers_missing_history_over_old_history():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "bob", "available": True},
++        {"name": "cara", "available": True},
++    ]
++    # cara was reviewed very early; bob missing from history should win.
++    history = {"cara": 0}
++    assert assign_reviewer(pr, reviewers, history=history) == "bob"
++
++
++def test_oldest_last_reviewed_at_selected_with_tie_breaker_order():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "bob", "available": True},
++        {"name": "cara", "available": True},
++        {"name": "dave", "available": True},
++    ]
++    history = {"bob": 10, "cara": 5, "dave": 5}
++    # cara and dave tie; cara appears first.
++    assert assign_reviewer(pr, reviewers, history=history) == "cara"

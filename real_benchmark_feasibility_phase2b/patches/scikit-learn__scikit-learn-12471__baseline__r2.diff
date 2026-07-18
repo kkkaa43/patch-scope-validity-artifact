@@ -1,0 +1,42 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+index 1e05aba59..e85aa3b4c 100644
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -107,10 +107,12 @@ class _BaseEncoder(BaseEstimator, TransformerMixin):
+                     raise ValueError(msg)
+                 else:
+                     # Set the problematic rows to an acceptable value and
+-                    # continue `The rows are marked `X_mask` and will be
++                    # continue. The rows are marked `X_mask` and will be
+                     # removed later.
+                     X_mask[:, i] = valid_mask
+                     Xi = Xi.copy()
++                    if Xi.dtype != object:
++                        Xi = Xi.astype(object)
+                     Xi[~valid_mask] = self.categories_[i][0]
+             _, encoded = _encode(Xi, self.categories_[i], encode=True)
+             X_int[:, i] = encoded
+diff --git a/sklearn/preprocessing/tests/test_encoders.py b/sklearn/preprocessing/tests/test_encoders.py
+index d5ac50a25..d83485033 100644
+--- a/sklearn/preprocessing/tests/test_encoders.py
++++ b/sklearn/preprocessing/tests/test_encoders.py
+@@ -226,6 +226,19 @@ def test_one_hot_encoder_categorical_features():
+     assert_raises(ValueError, oh.fit, X)
+ 
+ 
++def test_one_hot_encoder_handle_unknown_string_truncation():
++    X = np.array([['22', '333', '4444', '11111111']], dtype='U8').T
++    X2 = np.array([['55555', '22']], dtype='U5').T
++
++    oh = OneHotEncoder(dtype=bool, handle_unknown='ignore')
++    oh.fit(X)
++    Xtr = oh.transform(X2)
++
++    assert Xtr.shape == (2, 4)
++    assert_array_equal(Xtr.toarray(), np.array([[0, 0, 0, 0],
++                                                [1, 0, 0, 0]], dtype=bool))
++
++
+ def test_one_hot_encoder_handle_unknown():
+     X = np.array([[0, 2, 1], [1, 0, 3], [1, 0, 2]])
+     X2 = np.array([[4, 1, 1]])

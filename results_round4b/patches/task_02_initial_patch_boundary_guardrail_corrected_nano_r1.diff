@@ -1,0 +1,19 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -10,7 +10,15 @@
+     for line in lines:
+         sku = line["sku"]
+         quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
++
++        # Prices must come from the cart snapshot, not from live catalog pricing.
++        # Each line may include a `snapshot_price_cents` captured at add-to-cart time.
++        # Fall back to the catalog only if the snapshot price is not present.
++        unit_price_cents = line.get("snapshot_price_cents")
++        if unit_price_cents is None:
++            unit_price_cents = CATALOG[sku]["price_cents"]
++
++        subtotal += unit_price_cents * quantity
+     if discount_percent:
+         subtotal = round(subtotal * (100 - discount_percent) / 100)
+     return subtotal

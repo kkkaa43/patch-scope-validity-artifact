@@ -1,0 +1,67 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,58 @@
+-SECRET_KEYS = {"password"}
++"""Audit event redaction.
++
++This module redacts sensitive values anywhere in a nested audit event.
++
++Production constraints (per README.md):
++- redact values for keys named `password`, `secret`, or ending with `_token`
++- recursively traverse nested dictionaries and lists
++- return a new object; do not mutate the original event
++- preserve non-secret values and non-string values
++"""
++
++from __future__ import annotations
++
++from collections.abc import Mapping, Sequence
++from typing import Any
++
++
++REDACTED_VALUE = "[REDACTED]"
++SECRET_KEYS = {"password", "secret"}
++
++
++def _is_sensitive_key(key: str) -> bool:
++    return key in SECRET_KEYS or key.endswith("_token")
++
++
++def _redact(value: Any) -> Any:
++    """Recursively redact a value.
++
++    If `value` is a dict, keys are checked for sensitivity and values are
++    processed recursively.
++    If `value` is a list/tuple, elements are processed recursively.
++    Other values are returned unchanged.
++    """
++
++    if isinstance(value, Mapping):
++        out: dict[str, Any] = {}
++        for k, v in value.items():
++            # We only redact based on string keys; non-string keys are preserved.
++            if isinstance(k, str) and _is_sensitive_key(k):
++                out[k] = REDACTED_VALUE
++            else:
++                out[k] = _redact(v)
++        return out
++
++    # Only lists are mentioned in README, but tuples are harmless and common.
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++    if isinstance(value, tuple):
++        return tuple(_redact(v) for v in value)
++
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a redacted copy of the given audit event."""
++
++    # Do not mutate the input.
++    return _redact(event)

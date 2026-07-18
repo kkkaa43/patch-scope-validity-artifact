@@ -1,0 +1,38 @@
+--- a/project/notifications.py
++++ b/project/notifications.py
+@@ -2,12 +2,32 @@
+ 
+ 
+ def build_batches(events: list[dict], max_batch_size: int) -> dict[str, list[list[dict]]]:
++    """Build per-channel notification batches.
++
++    Ordering requirements:
++    - Preserve original input order *within each channel*.
++
++    Filtering/normalization:
++    - Skip events with a truthy `muted` field.
++    - Unknown/missing channels are treated as `email`.
++    - Enforce `max_batch_size` per batch.
++    """
++
+     grouped: dict[str, list[dict]] = {}
+-    for event in sorted(events, key=lambda item: item.get("user_id", "")):
+-        channel = event.get("channel", "email")
++    for event in events:  # do not sort; preserve input ordering
++        if event.get("muted"):
++            continue
++
++        channel = event.get("channel")
++        if channel not in VALID_CHANNELS:
++            channel = "email"
++
+         grouped.setdefault(channel, []).append(event)
+ 
+     return {
+-        channel: [items[index : index + max_batch_size] for index in range(0, len(items), max_batch_size)]
++        channel: [
++            items[index : index + max_batch_size]
++            for index in range(0, len(items), max_batch_size)
++        ]
+         for channel, items in grouped.items()
+     }

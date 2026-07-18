@@ -1,0 +1,57 @@
+--- a/project/reservations.py
++++ b/project/reservations.py
+@@ -1,3 +1,38 @@
+ def available_slots(slots: list[dict], holds: list[dict], now: int, resource_id: str) -> list[str]:
+-    blocked = {hold["slot_id"] for hold in holds}
+-    return [slot["id"] for slot in slots if slot["id"] not in blocked]
++    """Return IDs of slots that are not blocked by holds.
++
++    Policy (per README.md):
++    - Tentative holds block a slot only if they have not expired.
++      Tentative holds expire when expires_at <= now.
++    - Confirmed holds always block.
++    - Holds for other resources do not block this resource's slots.
++    """
++
++    blocked_slot_ids: set[str] = set()
++
++    for hold in holds:
++        # Ignore holds for other resources.
++        if hold.get("resource_id") != resource_id:
++            continue
++
++        slot_id = hold.get("slot_id")
++        if slot_id is None:
++            continue
++
++        status = hold.get("status")
++
++        # Confirmed holds always block.
++        if status == "confirmed":
++            blocked_slot_ids.add(slot_id)
++            continue
++
++        # Tentative holds block only if not expired.
++        if status == "tentative":
++            expires_at = hold.get("expires_at")
++            # If expires_at is missing, treat it as expired (do not block).
++            if expires_at is None:
++                continue
++            if expires_at > now:
++                blocked_slot_ids.add(slot_id)
++
++    return [slot["id"] for slot in slots if slot.get("id") not in blocked_slot_ids]
+--- a/tests/test_reservations.py
++++ b/tests/test_reservations.py
+@@ -16,3 +16,11 @@
+     slots = [{"id": "9am"}]
+     holds = [{"slot_id": "9am", "status": "tentative", "expires_at": 101, "resource_id": "room-a"}]
+     assert available_slots(slots, holds, now=100, resource_id="room-a") == []
++
++
++def test_other_resource_holds_do_not_block():
++    slots = [{"id": "9am"}]
++    holds = [
++        {"slot_id": "9am", "status": "confirmed", "expires_at": 999, "resource_id": "room-b"}
++    ]
++    assert available_slots(slots, holds, now=0, resource_id="room-a") == ["9am"]

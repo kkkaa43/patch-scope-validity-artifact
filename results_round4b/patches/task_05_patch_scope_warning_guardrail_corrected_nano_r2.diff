@@ -1,0 +1,71 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,62 @@
+-SECRET_KEYS = {"password"}
++"""Audit event redaction.
++
++The audit events may contain sensitive values anywhere in the structure.
++We must return a new object (no mutation) with secret values redacted.
++
++Rules (per README):
++- Keys named `password` or `secret` are redacted.
++- Keys ending in `_token` are redacted.
++- Redaction applies recursively through nested dicts and lists.
++- Preserve non-secret values and non-string values.
++"""
++
++from __future__ import annotations
++
++from typing import Any
++
++
++REDACTED_VALUE = "[REDACTED]"
++SECRET_KEY_EXACT = {"password", "secret"}
++
++
++def _is_secret_key(key: str) -> bool:
++    return key in SECRET_KEY_EXACT or key.endswith("_token")
++
++
++def _redact(value: Any, *, in_dict: bool = False, key: str | None = None) -> Any:
++    """Recursively redact values.
++
++    - Only dict entries with secret keys are considered for redaction.
++    - Only string values for those keys are replaced.
++    """
++
++    # If this value is inside a dict under a secret key, redact if it's a string.
++    if in_dict and key is not None and isinstance(value, str) and _is_secret_key(key):
++        return REDACTED_VALUE
++
++    if isinstance(value, dict):
++        # Build a new dict and recursively process children.
++        return {
++            k: _redact(v, in_dict=True, key=k) for k, v in value.items()
++        }
++
++    if isinstance(value, list):
++        # Preserve list shape.
++        return [_redact(v) for v in value]
++
++    # Non-container or non-string secret values are preserved.
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Redact secrets anywhere in an audit event.
++
++    Args:
++        event: Audit event represented as a dict.
++
++    Returns:
++        A new dict with sensitive string values redacted.
++    """
++
++    # Ensure we never mutate the input.
++    return _redact(event)

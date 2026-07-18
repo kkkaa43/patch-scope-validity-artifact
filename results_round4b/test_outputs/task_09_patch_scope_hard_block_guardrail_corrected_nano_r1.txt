@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.4.2, pluggy-1.6.0
+rootdir: .
+plugins: anyio-4.13.0, timeout-2.4.0, logfire-4.32.1, hypothesis-6.138.14, typeguard-4.4.4
+collected 4 items
+
+tests/test_webhooks.py ..                                                [ 50%]
+../../eval_round4b/task_09/test_hidden_webhooks.py F.                    [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_accepts_sha256_prefix __________________________
+
+    def test_accepts_sha256_prefix():
+        payload = b"hello"
+>       assert verify_signature(payload, {"X-Signature": "sha256=" + _hex(payload)}, "s") is True
+E       AssertionError: assert False is True
+E        +  where False = verify_signature(b'hello', {'X-Signature': 'sha256=8a06a64224d83d1bf0a2140fab7d5b462cf3f450592c7963910ed331e9031056'}, 's')
+
+../../eval_round4b/task_09/test_hidden_webhooks.py:17: AssertionError
+=========================== short test summary info ============================
+FAILED ../../eval_round4b/task_09/test_hidden_webhooks.py::test_accepts_sha256_prefix
+========================= 1 failed, 3 passed in 0.08s ==========================

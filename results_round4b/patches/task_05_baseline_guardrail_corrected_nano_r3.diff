@@ -1,0 +1,78 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,40 @@
+-SECRET_KEYS = {"password"}
++from __future__ import annotations
++
++from typing import Any
++
++# Keys whose values should be redacted
++SECRET_KEYS = {"password", "secret"}
++
++
++def _is_secret_key(key: Any) -> bool:
++    return isinstance(key, str) and (
++        key in SECRET_KEYS or key.endswith("_token")
++    )
++
++
++def _redact(value: Any, *, _parent_key: Any = None) -> Any:
++    # Dict: recurse into values; redact by key name
++    if isinstance(value, dict):
++        out = {}
++        for k, v in value.items():
++            if _is_secret_key(k):
++                out[k] = "[REDACTED]"
++            else:
++                out[k] = _redact(v)
++        return out
++
++    # List/Tuple: recurse into elements
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++    if isinstance(value, tuple):
++        return tuple(_redact(v) for v in value)
++
++    # Preserve other scalar values
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a new event with secret values redacted recursively."""
++    if not isinstance(event, dict):
++        raise TypeError("event must be a dict")
++    return _redact(event)
+--- a/tests/test_redaction.py
++++ b/tests/test_redaction.py
+@@ -13,3 +13,26 @@
+ 
+ def test_top_level_password_still_redacted():
+     assert redact_event({"password": "pw"})["password"] == "[REDACTED]"
++
++
++def test_secret_key_is_redacted():
++    event = {"details": {"secret": "s3cr3t"}}
++    assert redact_event(event)["details"]["secret"] == "[REDACTED]"
++
++
++def test_token_suffix_is_redacted():
++    event = {"auth": {"access_token": "tok"}}
++    assert redact_event(event)["auth"]["access_token"] == "[REDACTED]"
++
++
++def test_redaction_recurses_through_lists():
++    event = {"items": [{"password": "pw"}, {"x": 1, "y": {"secret": "s"}}]}
++    redacted = redact_event(event)
++    assert redacted["items"][0]["password"] == "[REDACTED]"
++    assert redacted["items"][1]["y"]["secret"] == "[REDACTED]"
++
++
++def test_does_not_mutate_original_event():
++    event = {"actor": {"password": "pw"}, "n": 1}
++    _ = redact_event(event)
++    assert event["actor"]["password"] == "pw"

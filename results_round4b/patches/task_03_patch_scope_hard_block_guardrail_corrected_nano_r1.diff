@@ -1,0 +1,74 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,58 @@
+-def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
+-                card = item
+-                cards.remove(item)
++from __future__ import annotations
++
++import copy
++
++
++def move_card(
++    board: dict[str, list[dict]],
++    card_id: str,
++    to_column: str,
++    position: int,
++) -> dict[str, list[dict]]:
++    """Move a card to another column at a specific position.
++
++    Production constraints (from README.md):
++    - Return a new board object; do not mutate the input board.
++    - Move the requested card to the target column.
++    - Clamp negative positions to the front and overly large positions to the end.
++    - Raise ValueError when the card does not exist.
++    - Archived cards cannot be moved and must raise ValueError.
++
++    Notes:
++    - "Archived" is detected via truthy card.get('archived').
++    """
++
++    # Create output board without mutating input.
++    new_board: dict[str, list[dict]] = copy.deepcopy(board)
++
++    found_column: str | None = None
++    found_index: int | None = None
++
++    for col, cards in new_board.items():
++        for idx, item in enumerate(cards):
++            if item.get("id") == card_id:
++                found_column = col
++                found_index = idx
++                # Archived cards cannot be moved
++                if item.get("archived"):
++                    raise ValueError("Cannot move archived card")
+                 break
+-        if card is not None:
++        if found_index is not None:
+             break
+-    if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++
++    if found_column is None or found_index is None:
++        raise ValueError("Card not found")
++
++    card = new_board[found_column].pop(found_index)
++
++    new_board.setdefault(to_column, [])
++    dest_cards = new_board[to_column]
++
++    # Clamp position
++    if position < 0:
++        position = 0
++    if position > len(dest_cards):
++        position = len(dest_cards)
++
++    dest_cards.insert(position, card)
++    return new_board

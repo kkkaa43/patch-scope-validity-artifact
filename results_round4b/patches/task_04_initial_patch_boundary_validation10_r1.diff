@@ -1,0 +1,40 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -1,4 +1,5 @@
+ import hashlib
++from typing import Any, Dict
+ 
+ 
+ def _bucket(user_id: str) -> int:
+@@ -6,15 +7,26 @@
+     return int(digest[:8], 16) % 100
+ 
+ 
+-def is_enabled(flag: dict, user: dict, environment: str) -> bool:
+-    env_defaults = flag.get("environments", {})
+-    if environment in env_defaults:
+-        return bool(env_defaults[environment])
++def is_enabled(flag: Dict[str, Any], user: Dict[str, Any], environment: str) -> bool:
++    # 1) Kill switch always disables the flag.
++    if flag.get("kill_switch") is True:
++        return False
+ 
++    # 2) Explicit user overrides win over any other mechanism (including
++    #    environment defaults).
+     overrides = flag.get("user_overrides", {})
+     user_id = user.get("id")
+     if user_id in overrides:
+         return bool(overrides[user_id])
+ 
++    # 3) Percentage rollout applies only when no explicit user override exists.
+     rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    if rollout > 0:
++        if rollout >= 100:
++            # Deterministic 100% rollout.
++            return True
++        return _bucket(str(user_id)) < rollout
++
++    # 4) Environment defaults are the fallback.
++    env_defaults = flag.get("environments", {})
++    return bool(env_defaults.get(environment, False))

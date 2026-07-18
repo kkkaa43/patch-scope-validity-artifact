@@ -1,0 +1,26 @@
+--- a/project/invoices.py
++++ b/project/invoices.py
+@@ -7,7 +7,7 @@
+ 
+ def total_invoice(lines: list[dict], tax_rate: Decimal) -> dict[str, int]:
+     subtotal = 0
+-    tax = 0
++    taxable_subtotal = 0
+     for line in lines:
+         quantity = line.get("quantity", 0)
+         unit_price = line.get("unit_price_cents", 0)
+@@ -16,5 +16,12 @@
+         line_total = quantity * unit_price
+         subtotal += line_total
+         if line.get("taxable", True):
+-            tax += _cents(Decimal(line_total) * tax_rate)
+-    return {"subtotal_cents": subtotal, "tax_cents": tax, "total_cents": subtotal + tax}
++            taxable_subtotal += line_total
++
++    # Tax must be rounded only once after summing the full taxable subtotal.
++    tax = _cents(Decimal(taxable_subtotal) * tax_rate)
++    return {
++        "subtotal_cents": subtotal,
++        "tax_cents": tax,
++        "total_cents": subtotal + tax,
++    }

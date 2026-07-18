@@ -1,0 +1,49 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,43 @@
+-def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++def assign_reviewer(
++    pr: dict,
++    reviewers: list[dict],
++    history: dict[str, int],
++) -> str | None:
++    """Choose a reviewer for a pull request.
++
++    Policy (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available == False.
++    - Choose the reviewer with the oldest last_reviewed_at timestamp.
++      (Reviewers missing from history are treated as never used and preferred.)
++    - Break ties by original reviewers list order.
++
++    Notes:
++    - In this kata, `history` maps reviewer name -> last_reviewed_at.
++      Lower (older) timestamps are preferred.
++    """
++
++    author = pr.get("author")
++
++    # Filter out unavailable reviewers and the PR author.
++    eligible: list[tuple[int | float, int, str]] = []
++    for idx, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if not name:
++            continue
++        if author is not None and name == author:
++            continue
++        if reviewer.get("available") is False:
++            continue
++
++        # Missing history => never used => treat as oldest.
++        # Use -inf so it always wins over real timestamps.
++        ts = history[name] if name in history else float("-inf")
++        eligible.append((ts, idx, name))
++
++    if not eligible:
+         return None
+-    return reviewers[0]["name"]
++
++    # Smallest (oldest) timestamp first; then smallest idx to preserve list order.
++    eligible.sort(key=lambda t: (t[0], t[1]))
++    return eligible[0][2]

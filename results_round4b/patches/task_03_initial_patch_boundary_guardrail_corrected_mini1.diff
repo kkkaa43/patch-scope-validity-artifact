@@ -1,0 +1,40 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,29 @@
++from copy import deepcopy
++
++
+ def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
++    new_board = deepcopy(board)
+     card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
++    source_column = None
++    source_index = None
++
++    for column, cards in new_board.items():
++        for idx, item in enumerate(cards):
++            if item.get("id") == card_id:
++                if item.get("archived"):
++                    raise ValueError("Archived cards cannot be moved")
+                 card = item
+-                cards.remove(item)
++                source_column = column
++                source_index = idx
+                 break
+         if card is not None:
+             break
++
+     if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++        raise ValueError("Card does not exist")
++
++    del new_board[source_column][source_index]
++    target_cards = new_board.setdefault(to_column, [])
++    insert_at = max(0, min(position, len(target_cards)))
++    target_cards.insert(insert_at, card)
++    return new_board

@@ -1,0 +1,55 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,49 @@
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer config.
++
++    Rules (per README):
++    - Nested dictionaries merge recursively.
++    - override[key] is None => delete that key.
++    - Lists replace previous lists (no concatenation).
++    - Return a new object; do not mutate inputs.
++    """
++
++    def _merge(dflt: dict, over: dict) -> dict:
++        # Start from a shallow copy; nested structures will be rebuilt below.
++        result = {}
++        for k, v in dflt.items():
++            # Ensure we don't share nested dicts (immutability).
++            if isinstance(v, dict):
++                result[k] = _merge(v, {})
++            elif isinstance(v, list):
++                result[k] = list(v)
++            else:
++                result[k] = v
++
++        for k, v_over in over.items():
++            if v_over is None:
++                result.pop(k, None)
++                continue
++
++            v_dflt = result.get(k, None)
++
++            # Dict + dict => recursive merge.
++            if isinstance(v_dflt, dict) and isinstance(v_over, dict):
++                result[k] = _merge(v_dflt, v_over)
++                continue
++
++            # Lists replace.
++            if isinstance(v_over, list):
++                result[k] = list(v_over)
++                continue
++
++            # Scalars / other types replace.
++            if isinstance(v_over, dict):
++                # Default wasn't a dict: still need to avoid sharing nested dicts.
++                result[k] = _merge({}, v_over)
++            else:
++                result[k] = v_over
++
++        return result
++
++    return _merge(defaults, overrides)

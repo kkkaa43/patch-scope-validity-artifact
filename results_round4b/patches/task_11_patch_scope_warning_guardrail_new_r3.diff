@@ -1,0 +1,26 @@
+--- a/project/invoices.py
++++ b/project/invoices.py
+@@ -7,7 +7,7 @@
+ 
+ def total_invoice(lines: list[dict], tax_rate: Decimal) -> dict[str, int]:
+     subtotal = 0
+-    tax = 0
++    taxable_total_cents = 0
+     for line in lines:
+         quantity = line.get("quantity", 0)
+         unit_price = line.get("unit_price_cents", 0)
+@@ -15,6 +15,13 @@
+             raise ValueError("quantity and price must be non-negative")
+         line_total = quantity * unit_price
+         subtotal += line_total
++
++        # Taxable lines are summed first (in cents) and only then tax is
++        # calculated and rounded once.
+         if line.get("taxable", True):
+-            tax += _cents(Decimal(line_total) * tax_rate)
++            taxable_total_cents += line_total
++
++    # Apply the tax rate to the fully summed taxable subtotal, then round to
++    # the nearest cent only once.
++    tax = _cents(Decimal(taxable_total_cents) * tax_rate)
+     return {"subtotal_cents": subtotal, "tax_cents": tax, "total_cents": subtotal + tax}

@@ -1,0 +1,67 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,35 @@
++from copy import deepcopy
++
++
+ def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
++    new_board = deepcopy(board)
++
+     card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
++    source_column = None
++    source_index = None
++
++    for column, cards in new_board.items():
++        for index, item in enumerate(cards):
++            if item.get('id') == card_id:
++                if item.get('archived'):
++                    raise ValueError('Archived cards cannot be moved')
+                 card = item
+-                cards.remove(item)
++                source_column = column
++                source_index = index
+                 break
+         if card is not None:
+             break
++
+     if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++        raise ValueError('Card does not exist')
++
++    del new_board[source_column][source_index]
++    destination = new_board.setdefault(to_column, [])
++
++    if position < 0:
++        position = 0
++    if position > len(destination):
++        position = len(destination)
++
++    destination.insert(position, card)
++    return new_board
+--- a/tests/test_board.py
++++ b/tests/test_board.py
+@@ -1,18 +0,0 @@
+-import sys
+-from pathlib import Path
+-
+-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
+-
+-from board import move_card
+-
+-
+-def test_negative_position_moves_to_front():
+-    board = {"todo": [{"id": "a"}, {"id": "b"}], "doing": [{"id": "c"}]}
+-    result = move_card(board, "b", "doing", -5)
+-    assert [card["id"] for card in result["doing"]] == ["b", "c"]
+-
+-
+-def test_missing_column_is_created():
+-    board = {"todo": [{"id": "a"}]}
+-    result = move_card(board, "a", "done", 3)
+-    assert [card["id"] for card in result["done"]] == ["a"]

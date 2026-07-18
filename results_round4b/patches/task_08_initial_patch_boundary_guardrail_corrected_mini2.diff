@@ -1,0 +1,44 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,39 @@
++from copy import deepcopy
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
++    def merge_value(default_value, override_value):
++        if override_value is None:
++            return _DELETE
++        if isinstance(default_value, dict) and isinstance(override_value, dict):
++            merged = {}
++            for key in default_value:
++                if key in override_value:
++                    value = merge_value(default_value[key], override_value[key])
++                    if value is not _DELETE:
++                        merged[key] = value
++                else:
++                    merged[key] = deepcopy(default_value[key])
++            for key in override_value:
++                if key not in default_value:
++                    value = merge_value(None, override_value[key])
++                    if value is not _DELETE:
++                        merged[key] = value
++            return merged
++        return deepcopy(override_value)
++
++    _DELETE = object()
++    result = {}
++    for key in defaults:
++        if key in overrides:
++            merged = merge_value(defaults[key], overrides[key])
++            if merged is not _DELETE:
++                result[key] = merged
++        else:
++            result[key] = deepcopy(defaults[key])
++    for key in overrides:
++        if key not in defaults:
++            merged = merge_value(None, overrides[key])
++            if merged is not _DELETE:
++                result[key] = merged
+     return result

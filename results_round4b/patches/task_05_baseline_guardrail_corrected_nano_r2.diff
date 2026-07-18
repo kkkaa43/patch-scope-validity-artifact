@@ -1,0 +1,61 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,41 @@
+-SECRET_KEYS = {"password"}
++SECRET_KEYS_EXACT = {"password", "secret"}
++
++
++def _redact_value(key, value):
++    """Return redacted/redaction-preserving value for a given key+value."""
++    if isinstance(value, (dict, list)):
++        return redact_event_recursive(value)
++
++    if not isinstance(key, str):
++        return value
++
++    if key in SECRET_KEYS_EXACT or key.endswith("_token"):
++        if isinstance(value, str):
++            return "[REDACTED]"
++        return "[REDACTED]"
++
++    return value
++
++
++def redact_event_recursive(obj):
++    """Recursively redact secrets in nested dicts/lists."""
++    if isinstance(obj, dict):
++        # Create a new dict; do not mutate original.
++        new_obj = {}
++        for k, v in obj.items():
++            if isinstance(k, str) and (k in SECRET_KEYS_EXACT or k.endswith("_token")):
++                new_obj[k] = "[REDACTED]"
++            else:
++                new_obj[k] = redact_event_recursive(v)
++        return new_obj
++
++    if isinstance(obj, list):
++        return [redact_event_recursive(v) for v in obj]
++
++    return obj
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Prepare audit event for storage with recursive secret redaction."""
++    # Ensure we don't mutate the input dict.
++    return redact_event_recursive(event)
+--- a/tests/test_redaction.py
++++ b/tests/test_redaction.py
+@@ -13,3 +13,8 @@
+ 
+ def test_top_level_password_still_redacted():
+     assert redact_event({"password": "pw"})["password"] == "[REDACTED]"
++
++def test_nested_token_in_list_is_redacted():
++    event = {"items": [{"api_token": "t1"}, {"v": 1}]}
++    assert redact_event(event)["items"][0]["api_token"] == "[REDACTED]"
++    assert redact_event(event)["items"][1]["v"] == 1

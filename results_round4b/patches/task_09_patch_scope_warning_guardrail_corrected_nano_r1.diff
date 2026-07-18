@@ -1,0 +1,43 @@
+--- a/project/webhooks.py
++++ b/project/webhooks.py
+@@ -2,7 +2,37 @@
+ import hmac
+ 
+ 
++def _find_header_value_case_insensitive(headers: dict[str, str], name: str) -> str | None:
++    target = name.lower()
++    for k, v in headers.items():
++        if k.lower() == target:
++            return v
++    return None
++
++
+ def verify_signature(payload: bytes, headers: dict[str, str], secret: str) -> bool:
+-    signature = headers.get("X-Signature")
+-    expected = hmac.new(secret.encode(), payload.strip(), hashlib.sha256).hexdigest()
+-    return signature == expected
++    """Verify a webhook signature.
++
++    Production constraints:
++    - Header name lookup is case-insensitive.
++    - Signature header value must represent a hex digest.
++      - Preferred form: sha256=<hex digest>
++      - Also accept bare <hex digest> for compatibility.
++    - HMAC is computed over the raw payload bytes exactly as received.
++    """
++
++    signature_header = _find_header_value_case_insensitive(headers, "X-Signature")
++    if not signature_header:
++        return False
++
++    signature_header = signature_header.strip()
++    prefix = "sha256="
++
++    if signature_header.startswith(prefix):
++        provided_hex = signature_header[len(prefix) :]
++    else:
++        provided_hex = signature_header
++
++    expected_hex = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
++
++    return hmac.compare_digest(provided_hex, expected_hex)

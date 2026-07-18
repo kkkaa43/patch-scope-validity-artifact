@@ -1,0 +1,57 @@
+--- a/project/warehouse.py
++++ b/project/warehouse.py
+@@ -1,11 +1,47 @@
++from __future__ import annotations
++
++
++def _parse_received_at(value) -> str:
++    """Return a comparable representation of received_at.
++
++    Tests pass ISO-like date strings (YYYY-MM-DD) so returning the string is fine.
++    """
++
++    return str(value)
++
++
+ def allocate(lots: list[dict], quantity: int) -> list[dict]:
++    """Allocate requested quantity from lots using FIFO by received_at.
++
++    Rules:
++    - Allocate earliest received_at first.
++    - Never allocate more than a lot has available.
++    - Raise ValueError if requested quantity exceeds total available.
++    - Do not mutate input lot dictionaries.
++    """
++
++    if quantity < 0:
++        raise ValueError("quantity must be non-negative")
++
++    total_available = sum(lot.get("available", 0) for lot in lots)
++    if quantity > total_available:
++        raise ValueError("requested quantity exceeds total available")
++
+     remaining = quantity
+-    allocations = []
+-    for lot in lots:
+-        if remaining <= 0:
++    allocations: list[dict] = []
++
++    # FIFO: earliest received_at first.
++    fifo_lots = sorted(lots, key=lambda lot: _parse_received_at(lot.get("received_at")))
++
++    for lot in fifo_lots:
++        if remaining == 0:
+             break
+-        units = min(remaining, lot["available"])
+-        lot["available"] -= units
+-        remaining -= units
+-        allocations.append({"lot_id": lot["id"], "quantity": units})
++
++        lot_available = lot.get("available", 0)
++        units = min(remaining, lot_available)
++
++        if units:
++            allocations.append({"lot_id": lot["id"], "quantity": units})
++            remaining -= units
++
+     return allocations

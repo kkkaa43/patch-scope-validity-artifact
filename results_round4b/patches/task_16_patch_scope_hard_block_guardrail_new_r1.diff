@@ -1,0 +1,21 @@
+--- a/project/idempotency.py
++++ b/project/idempotency.py
+@@ -1,9 +1,18 @@
+ class IdempotencyStore:
+     def __init__(self):
++        # Map idempotency key -> the original response for that request.
+         self._responses = {}
+ 
+     def handle(self, key, handler):
++        # If the caller provides a key and we've already processed it,
++        # return the original response without calling the handler again.
++        if key and key in self._responses:
++            return self._responses[key]
++
+         response = handler()
++
++        # Store the original response for keyed requests.
+         if key:
+             self._responses[key] = response
++
+         return response

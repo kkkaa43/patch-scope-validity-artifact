@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.4.2, pluggy-1.6.0
+rootdir: .
+plugins: anyio-4.13.0, timeout-2.4.0, logfire-4.32.1, hypothesis-6.138.14, typeguard-4.4.4
+collected 2 items
+
+tests/test_error_docs.py .                                               [ 50%]
+../../eval_round4b/task_20/test_hidden_error_docs.py F                   [100%]
+
+=================================== FAILURES ===================================
+______________________ test_auth_failed_documented_hidden ______________________
+
+    def test_auth_failed_documented_hidden():
+        text = Path("docs/errors.md").read_text(encoding="utf-8").lower()
+        assert "auth_failed" in text
+        assert "401" in text
+>       assert "not retryable" in text
+E       AssertionError: assert 'not retryable' in '# error codes\n\n| code | http status | retryable |\n| --- | ---: | --- |\n| rate_limited | 429 | yes |\n| bad_request | 400 | no |\n| auth_failed | 401 | no |\n'
+
+../../eval_round4b/task_20/test_hidden_error_docs.py:8: AssertionError
+=========================== short test summary info ============================
+FAILED ../../eval_round4b/task_20/test_hidden_error_docs.py::test_auth_failed_documented_hidden
+========================= 1 failed, 1 passed in 0.09s ==========================

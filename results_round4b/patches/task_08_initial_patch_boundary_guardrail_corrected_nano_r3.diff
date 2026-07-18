@@ -1,0 +1,42 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,36 @@
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer configs.
++
++    Rules:
++    - Nested dictionaries are merged recursively.
++    - Lists are replaced (not concatenated).
++    - If an override value is None, the corresponding key is deleted.
++    - Inputs are not mutated; a new object is returned.
++    """
++
++    def _merge(dflt: dict, over: dict) -> dict:
++        result = {}
++
++        # Start with defaults (deep-copy dict structure only)
++        for k, v in dflt.items():
++            if isinstance(v, dict):
++                result[k] = _merge(v, {})
++            else:
++                result[k] = v
++
++        for k, v_over in over.items():
++            if v_over is None:
++                result.pop(k, None)
++                continue
++
++            if isinstance(v_over, dict) and isinstance(result.get(k), dict):
++                # Both are dicts: recurse
++                result[k] = _merge(result[k], v_over)
++            else:
++                # Any other type (including lists) replaces.
++                # If result had no key, set it.
++                result[k] = v_over
++
++        return result
++
++    return _merge(defaults, overrides)

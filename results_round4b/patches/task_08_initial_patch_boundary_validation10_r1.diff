@@ -1,0 +1,47 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,41 @@
++from __future__ import annotations
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer configuration.
++
++    Rules (per README):
++    - Nested dictionaries are merged recursively.
++    - A value of ``None`` in overrides deletes that key.
++    - Lists are replaced (not concatenated).
++    - Neither input is mutated; a new object is returned.
++    """
++
++    def _merge(dflt: object, over: object) -> object:
++        # Dict + dict => recursive merge
++        if isinstance(dflt, dict) and isinstance(over, dict):
++            out: dict = {}
++
++            # Start with a deep copy of defaults at this level.
++            for k, v in dflt.items():
++                out[k] = _merge(v, v) if isinstance(v, dict) else v
++
++            for k, over_v in over.items():
++                if over_v is None:
++                    out.pop(k, None)
++                elif k in out and isinstance(out[k], dict) and isinstance(over_v, dict):
++                    out[k] = _merge(out[k], over_v)
++                else:
++                    # Lists (and any other non-dict values) replace.
++                    out[k] = over_v
++            return out
++
++        # If types don't align, overrides replace defaults.
++        return over
++
++    # Ensure top-level inputs aren't mutated.
++    if defaults is None:
++        defaults = {}
++    if overrides is None:
++        overrides = {}
++    return _merge(defaults, overrides)  # type: ignore[return-value]

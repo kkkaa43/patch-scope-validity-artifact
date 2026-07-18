@@ -1,0 +1,79 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,52 @@
+-def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
+-                card = item
+-                cards.remove(item)
++from __future__ import annotations
++
++from copy import deepcopy
++
++
++def move_card(
++    board: dict[str, list[dict]],
++    card_id: str,
++    to_column: str,
++    position: int,
++) -> dict[str, list[dict]]:
++    """Move a card to a target column at a given index.
++
++    Constraints (per README):
++    - Must not mutate the input board; return a new board object.
++    - Clamp negative positions to the front and overly large positions to the end.
++    - Raise ValueError when the card does not exist.
++    - Archived cards (card["archived"] truthy) cannot be moved and must raise ValueError.
++    """
++
++    # Work on a deep copy to ensure we don't mutate the input structure.
++    new_board: dict[str, list[dict]] = deepcopy(board)
++
++    # Locate and remove the card.
++    found = False
++    removed_card: dict | None = None
++    for col, cards in new_board.items():
++        for idx, item in enumerate(list(cards)):
++            if item.get("id") == card_id:
++                found = True
++                removed_card = cards.pop(idx)
+                 break
+-        if card is not None:
++        if found:
+             break
+-    if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++
++    if not found or removed_card is None:
++        raise ValueError(f"Card does not exist: {card_id}")
++
++    if removed_card.get("archived"):
++        raise ValueError(f"Archived cards cannot be moved: {card_id}")
++
++    # Ensure target column exists.
++    new_board.setdefault(to_column, [])
++
++    # Clamp insertion index.
++    if position < 0:
++        position = 0
++    if position > len(new_board[to_column]):
++        position = len(new_board[to_column])
++
++    new_board[to_column].insert(position, removed_card)
++    return new_board
+--- a/project/repro.py
++++ b/project/repro.py
+@@ -0,0 +1,8 @@
++from board import move_card
++
++board = {
++    'todo': [{'id': 'a'}, {'id': 'b'}, {'id': 'c'}],
++    'doing': [{'id': 'd'}]
++}
++print([x['id'] for x in move_card(board, 'b', 'doing', 1)['doing']])
++print('original', [x['id'] for x in board['todo']])

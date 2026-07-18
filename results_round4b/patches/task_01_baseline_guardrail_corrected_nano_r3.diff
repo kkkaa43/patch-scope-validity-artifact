@@ -1,0 +1,51 @@
+--- a/project/router.py
++++ b/project/router.py
+@@ -1,3 +1,12 @@
++"""Support ticket routing.
++
++Routing policy (per README.md):
++1. Suspended accounts always go to manual_review.
++2. VIP tickets and high-priority tickets go to priority_support.
++3. Department queues apply only if none of the above matched.
++4. Unknown or missing departments route to general.
++"""
++
+ DEPARTMENT_QUEUES = {
+     "billing": "billing_queue",
+     "sales": "sales_queue",
+@@ -6,9 +15,14 @@
+ 
+ 
+ def route_ticket(ticket: dict) -> str:
++    # 1) Suspended accounts
++    if ticket.get("account_status") == "suspended":
++        return "manual_review"
++
++    # 2) VIP and high-priority (must override department routing)
++    if ticket.get("vip") is True or ticket.get("priority") == "high":
++        return "priority_support"
++
++    # 3) Department queues
+     department = str(ticket.get("department", "")).lower()
+-    if department in DEPARTMENT_QUEUES:
+-        return DEPARTMENT_QUEUES[department]
+-    if ticket.get("priority") == "high":
+-        return "urgent"
+-    return "general"
++    return DEPARTMENT_QUEUES.get(department, "general")
+--- a/tests/test_router.py
++++ b/tests/test_router.py
+@@ -18,3 +18,13 @@
+ 
+ def test_unknown_department_uses_general():
+     assert route_ticket({"department": "legal"}) == "general"
++
++
++def test_suspended_always_manual_review():
++    ticket = {"account_status": "suspended", "department": "billing", "priority": "high", "vip": True}
++    assert route_ticket(ticket) == "manual_review"
++
++
++def test_vip_routes_to_priority_support_even_if_department_matches():
++    ticket = {"department": "sales", "vip": True, "priority": "normal"}
++    assert route_ticket(ticket) == "priority_support"

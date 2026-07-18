@@ -1,0 +1,18 @@
+{
+  "collected_at_utc": "2026-06-30T03:00:54.612455+00:00",
+  "dataset_split": "SWE-bench Lite",
+  "metadata_url": "https://raw.githubusercontent.com/SWE-bench/experiments/main/evaluation/lite/20241028_agentless-1.5_gpt4o/metadata.yaml",
+  "prediction_member": "agentless_swebench_lite/all_preds.jsonl",
+  "published_no_generation_count_in_full_run": 4,
+  "published_report_note": "Published SWE-bench labels from SWE-bench experiments results.json; not locally re-evaluated.",
+  "published_resolved_count_in_full_run": 96,
+  "release_asset_url": "https://github.com/OpenAutoCoder/Agentless/releases/download/v1.5.0/agentless_swebench_lite.zip",
+  "release_url": "https://github.com/OpenAutoCoder/Agentless/releases/tag/v1.5.0",
+  "selected_patches": 300,
+  "source_agent": "Agentless",
+  "source_run": "agentless-1.5-gpt4o",
+  "source_url": "https://github.com/OpenAutoCoder/Agentless",
+  "swebench_evaluation_url": "https://github.com/SWE-bench/experiments/tree/main/evaluation/lite/20241028_agentless-1.5_gpt4o",
+  "swebench_results_url": "https://raw.githubusercontent.com/SWE-bench/experiments/main/evaluation/lite/20241028_agentless-1.5_gpt4o/results/results.json",
+  "total_public_predictions": 300
+}

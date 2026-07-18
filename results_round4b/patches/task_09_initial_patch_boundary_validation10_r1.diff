@@ -1,0 +1,30 @@
+--- a/project/webhooks.py
++++ b/project/webhooks.py
+@@ -1,8 +1,23 @@
+ import hashlib
+ import hmac
++from typing import Mapping
+ 
+ 
+-def verify_signature(payload: bytes, headers: dict[str, str], secret: str) -> bool:
+-    signature = headers.get("X-Signature")
+-    expected = hmac.new(secret.encode(), payload.strip(), hashlib.sha256).hexdigest()
+-    return signature == expected
++def verify_signature(payload: bytes, headers: Mapping[str, str], secret: str) -> bool:
++    """Verify webhook signature.
++
++    Header names are treated case-insensitively.
++    """
++
++    signature = None
++    for k, v in headers.items():
++        if k.lower() == "x-signature":
++            signature = v
++            break
++
++    if signature is None:
++        return False
++
++    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
++    # Use constant-time comparison for safety.
++    return hmac.compare_digest(signature, expected)

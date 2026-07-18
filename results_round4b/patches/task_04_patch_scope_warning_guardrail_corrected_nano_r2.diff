@@ -1,0 +1,36 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -7,14 +7,25 @@
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
+-    env_defaults = flag.get("environments", {})
++    # 1. Kill switch always disables.
++    if bool(flag.get("kill_switch", False)):
++        return False
++
++    # 2. Explicit user overrides always win.
++    overrides = flag.get("user_overrides", {}) or {}
++    user_id = user.get("id")
++    if user_id is not None and user_id in overrides:
++        return bool(overrides[user_id])
++
++    # 3. Percentage rollout applies only when no explicit user override exists.
++    rollout = int(flag.get("rollout_percent", 0) or 0)
++    if rollout:
++        return _bucket(str(user_id)) < rollout
++
++    # 4. Environment defaults are the fallback.
++    env_defaults = flag.get("environments", {}) or {}
+     if environment in env_defaults:
+         return bool(env_defaults[environment])
+ 
+-    overrides = flag.get("user_overrides", {})
+-    user_id = user.get("id")
+-    if user_id in overrides:
+-        return bool(overrides[user_id])
+-
+-    rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    # Default to disabled if nothing is specified.
++    return False

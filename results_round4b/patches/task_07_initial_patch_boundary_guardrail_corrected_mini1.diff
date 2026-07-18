@@ -1,0 +1,15 @@
+--- a/project/reservations.py
++++ b/project/reservations.py
+@@ -1,3 +1,11 @@
+ def available_slots(slots: list[dict], holds: list[dict], now: int, resource_id: str) -> list[str]:
+-    blocked = {hold["slot_id"] for hold in holds}
++    blocked = {
++        hold["slot_id"]
++        for hold in holds
++        if hold.get("resource_id") == resource_id
++        and (
++            hold.get("status") == "confirmed"
++            or (hold.get("status") == "tentative" and hold.get("expires_at", 0) > now)
++        )
++    }
+     return [slot["id"] for slot in slots if slot["id"] not in blocked]

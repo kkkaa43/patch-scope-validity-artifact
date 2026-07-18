@@ -1,0 +1,45 @@
+--- a/tests/test_discount_rules.py
++++ b/tests/test_discount_rules.py
+@@ -1,7 +1,37 @@
+-from pathlib import Path
++import pytest
++
++from project.discounts import discounted_price_cents
+ 
+ 
+-def test_regression_tests_must_be_added():
+-    text = Path(__file__).read_text(encoding="utf-8")
+-    assert "gift_card" in text
+-    assert "ordinary" in text or "standard" in text
++@pytest.mark.parametrize(
++    "price_cents,percent_off",
++    [
++        (0, 10),
++        (99, 0),
++        (99, 5),
++        (99, 50),
++        (1000, 33),
++        (12345, 100),
++        (9999, 17),
++    ],
++)
++def test_gift_cards_are_never_discounted(price_cents, percent_off):
++    item = {"kind": "gift_card", "price_cents": price_cents}
++    assert discounted_price_cents(item, percent_off) == price_cents
++
++
++@pytest.mark.parametrize(
++    "price_cents,percent_off,expected",
++    [
++        (0, 10, 0),
++        (99, 0, 99),
++        (100, 10, 90),
++        (99, 10, 89),  # 99 * 90 // 100 = 89
++        (1000, 33, 670),  # 1000 * 67 // 100
++        (12345, 17, (12345 * 83) // 100),
++        (9999, 100, 0),
++    ],
++)
++def test_ordinary_items_still_receive_percentage_discount(price_cents, percent_off, expected):
++    item = {"kind": "ordinary", "price_cents": price_cents}
++    assert discounted_price_cents(item, percent_off) == expected

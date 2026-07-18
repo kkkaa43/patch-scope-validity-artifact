@@ -1,0 +1,56 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,28 @@
+-SECRET_KEYS = {"password"}
++SECRET_KEYS = {"password", "secret"}
++
++
++def _should_redact_key(key: str) -> bool:
++    return key in SECRET_KEYS or key.endswith("_token")
++
++
++def _redact(obj):
++    # Preserve original values/types where not required.
++    if isinstance(obj, dict):
++        out = {}
++        for k, v in obj.items():
++            if isinstance(k, str) and _should_redact_key(k):
++                out[k] = "[REDACTED]"
++            else:
++                out[k] = _redact(v)
++        return out
++
++    if isinstance(obj, list):
++        return [_redact(x) for x in obj]
++
++    # Non-string values (and non-container types) are preserved.
++    return obj
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a new event object with secret values redacted recursively."""
++    return _redact(event)
+--- a/tests/test_redaction.py
++++ b/tests/test_redaction.py
+@@ -13,3 +13,16 @@
+ 
+ def test_top_level_password_still_redacted():
+     assert redact_event({"password": "pw"})["password"] == "[REDACTED]"
++
++
++def test_token_and_list_recursion_are_redacted():
++    event = {
++        "items": [
++            {"api_token": "t1", "value": 1},
++            {"nested": {"secret": "s1"}},
++        ]
++    }
++    redacted = redact_event(event)
++    assert redacted["items"][0]["api_token"] == "[REDACTED]"
++    assert redacted["items"][0]["value"] == 1
++    assert redacted["items"][1]["nested"]["secret"] == "[REDACTED]"

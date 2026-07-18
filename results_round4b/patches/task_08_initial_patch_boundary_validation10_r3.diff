@@ -1,0 +1,45 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,39 @@
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Deep-merge two importer config dictionaries.
++
++    Rules:
++    - Nested dictionaries are merged recursively.
++    - If an override value is None, that key is deleted.
++    - Lists are replaced (not concatenated).
++    - Inputs are not mutated.
++    """
++
++    def _merge(dflt: dict, over: dict) -> dict:
++        # Start from a shallow copy so we don't mutate `dflt`.
++        result = dict(dflt)
++
++        for key, override_val in over.items():
++            if override_val is None:
++                # Deletion rule
++                result.pop(key, None)
++                continue
++
++            default_val = result.get(key, None)
++
++            # If both are dicts, deep-merge.
++            if isinstance(default_val, dict) and isinstance(override_val, dict):
++                result[key] = _merge(default_val, override_val)
++                continue
++
++            # Otherwise replace.
++            # If override_val is a dict, copy it to avoid sharing references.
++            if isinstance(override_val, dict):
++                result[key] = dict(override_val)
++            elif isinstance(override_val, list):
++                result[key] = list(override_val)
++            else:
++                result[key] = override_val
++
++        return result
++
++    return _merge(defaults, overrides)

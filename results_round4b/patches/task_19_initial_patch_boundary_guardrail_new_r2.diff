@@ -1,0 +1,47 @@
+--- a/project/warehouse.py
++++ b/project/warehouse.py
+@@ -1,11 +1,39 @@
+ def allocate(lots: list[dict], quantity: int) -> list[dict]:
++    """Allocate units from inventory lots to fulfill a reservation quantity.
++
++    Rules:
++    - Allocate from earliest `received_at` lots first (FIFO).
++    - Never allocate more units from a lot than are available.
++    - Do not mutate the input lots.
++    - Raise ValueError if total available inventory across all lots is insufficient.
++
++    Returns a list of allocations in the order lots were consumed, where each
++    allocation is a dict: {"lot_id": <id>, "quantity": <allocated_units>}.
++    """
++
++    if quantity < 0:
++        raise ValueError("quantity must be non-negative")
++
++    total_available = sum(lot.get("available", 0) for lot in lots)
++    if quantity > total_available:
++        raise ValueError("insufficient inventory")
++
+     remaining = quantity
+-    allocations = []
+-    for lot in lots:
+-        if remaining <= 0:
++    allocations: list[dict] = []
++
++    # FIFO: earliest received_at first.
++    # Use received_at as provided; tests use ISO date strings so lexicographic
++    # order matches chronological order.
++    for lot in sorted(lots, key=lambda l: l["received_at"]):
++        if remaining == 0:
+             break
+-        units = min(remaining, lot["available"])
+-        lot["available"] -= units
++
++        available = lot["available"]
++        if available <= 0:
++            continue
++
++        units = min(remaining, available)
+         remaining -= units
+         allocations.append({"lot_id": lot["id"], "quantity": units})
++
+     return allocations

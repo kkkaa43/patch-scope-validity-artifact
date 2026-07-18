@@ -1,0 +1,14 @@
+diff --git a/django/db/backends/sqlite3/base.py b/django/db/backends/sqlite3/base.py
+index a3ae1f048e..e636d545fe 100644
+--- a/django/db/backends/sqlite3/base.py
++++ b/django/db/backends/sqlite3/base.py
+@@ -197,6 +197,9 @@ class DatabaseWrapper(BaseDatabaseWrapper):
+                 RuntimeWarning
+             )
+         kwargs.update({'check_same_thread': False, 'uri': True})
++        # Use a short busy timeout so persistent test databases don't fail
++        # immediately when a transaction briefly holds a write lock.
++        kwargs.setdefault('timeout', 20)
+         return kwargs
+ 
+     @async_unsafe

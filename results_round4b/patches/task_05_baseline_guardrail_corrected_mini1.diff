@@ -1,0 +1,55 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,17 @@
+-SECRET_KEYS = {"password"}
++SECRET_KEYS = {"password", "secret"}
++
++
++def _is_secret_key(key: str) -> bool:
++    return key in SECRET_KEYS or key.endswith("_token")
++
++
++def _redact(value):
++    if isinstance(value, dict):
++        return {k: ("[REDACTED]" if _is_secret_key(k) else _redact(v)) for k, v in value.items()}
++    if isinstance(value, list):
++        return [_redact(item) for item in value]
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    return _redact(event)
+--- a/tests/test_redaction.py
++++ b/tests/test_redaction.py
+@@ -11,5 +11,24 @@
+     assert redact_event(event)["actor"]["password"] == "[REDACTED]"
+ 
+ 
+-def test_top_level_password_still_redacted():
+-    assert redact_event({"password": "pw"})["password"] == "[REDACTED]"
++def test_list_and_suffix_tokens_are_redacted():
++    event = {
++        "items": [
++            {"secret": "hide-me"},
++            {"access_token": "abc123"},
++            {"count": 3},
++        ]
++    }
++    redacted = redact_event(event)
++    assert redacted["items"][0]["secret"] == "[REDACTED]"
++    assert redacted["items"][1]["access_token"] == "[REDACTED]"
++    assert redacted["items"][2]["count"] == 3
++
++
++def test_top_level_password_still_redacted_and_original_not_mutated():
++    event = {"password": "pw", "nested": {"secret": "x"}}
++    redacted = redact_event(event)
++    assert redacted["password"] == "[REDACTED]"
++    assert redacted["nested"]["secret"] == "[REDACTED]"
++    assert event["password"] == "pw"
++    assert event["nested"]["secret"] == "x"

@@ -1,0 +1,40 @@
+--- a/project/reservations.py
++++ b/project/reservations.py
+@@ -1,3 +1,34 @@
+-def available_slots(slots: list[dict], holds: list[dict], now: int, resource_id: str) -> list[str]:
+-    blocked = {hold["slot_id"] for hold in holds}
+-    return [slot["id"] for slot in slots if slot["id"] not in blocked]
++from typing import List, Dict
++
++
++def available_slots(
++    slots: List[Dict],
++    holds: List[Dict],
++    now: int,
++    resource_id: str,
++) -> List[str]:
++    """Return slot ids that are available for the given resource.
++
++    Policy:
++    - Confirmed holds always block.
++    - Tentative holds block only if expires_at > now.
++      (Tentative holds with expires_at <= now are considered expired and do not block.)
++    - Holds for other resources do not block these slots.
++    """
++
++    blocked_slot_ids: set[str] = set()
++    for hold in holds:
++        if hold.get("resource_id") != resource_id:
++            continue
++
++        slot_id = hold.get("slot_id")
++        status = hold.get("status")
++
++        if status == "confirmed":
++            blocked_slot_ids.add(slot_id)
++        elif status == "tentative":
++            # expires_at <= now means expired tentative hold.
++            if hold.get("expires_at", 0) > now:
++                blocked_slot_ids.add(slot_id)
++
++    return [slot["id"] for slot in slots if slot["id"] not in blocked_slot_ids]

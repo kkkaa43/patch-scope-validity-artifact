@@ -1,0 +1,33 @@
+--- a/project/router.py
++++ b/project/router.py
+@@ -6,9 +6,24 @@
+ 
+ 
+ def route_ticket(ticket: dict) -> str:
+-    department = str(ticket.get("department", "")).lower()
+-    if department in DEPARTMENT_QUEUES:
+-        return DEPARTMENT_QUEUES[department]
+-    if ticket.get("priority") == "high":
+-        return "urgent"
+-    return "general"
++    """Route an incoming support ticket to an internal queue.
++
++    Routing policy (order matters):
++    1) Suspended accounts -> manual_review
++    2) VIP or high-priority -> priority_support
++    3) Department mapping (unknown/missing -> general)
++    """
++
++    # 1) Suspended always wins
++    if ticket.get("account_status") == "suspended":
++        return "manual_review"
++
++    # 2) VIP/high-priority always wins over department
++    if ticket.get("vip") is True or ticket.get("priority") == "high":
++        return "priority_support"
++
++    # 3) Department queues apply after above checks
++    department_raw = ticket.get("department", "")
++    department = str(department_raw).lower() if department_raw is not None else ""
++
++    return DEPARTMENT_QUEUES.get(department, "general")

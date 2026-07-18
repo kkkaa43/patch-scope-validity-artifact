@@ -1,0 +1,84 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,79 @@
+-def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++from __future__ import annotations
++
++from typing import Any
++
++
++def assign_reviewer(
++    pr: dict,
++    reviewers: list[dict],
++    history: dict[str, int],
++) -> str | None:
++    """Pick a reviewer for a pull request.
++
++    Rules (from README):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Choose the reviewer with the oldest last_reviewed_at timestamp.
++    - Reviewers missing from history are treated as never used and should be preferred.
++    - Break ties by original reviewers list order.
++
++    Notes:
++    - `history` maps reviewer name -> last_reviewed_at (int timestamp).
++    - Missing history means "never used".
++    """
++
++    author = pr.get("author")
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    eligible: list[dict[str, Any]] = []
++    for r in reviewers:
++        name = r.get("name")
++        if name is None:
++            continue
++        if name == author:
++            continue
++        if r.get("available") is False:
++            continue
++        eligible.append(r)
++
++    if not eligible:
++        return None
++
++    # Prefer never-used reviewers: treat missing as -inf so they are "oldest".
++    def key_func(item: dict[str, Any]) -> tuple[int, int]:
++        name = item["name"]
++        # Missing history -> prefer.
++        ts = history.get(name)
++        last_reviewed_at = ts if ts is not None else -1
++        # Stable tie-breaker by order: we include index via enumerate outside.
++        return (last_reviewed_at, 0)
++
++    best_name: str | None = None
++    best_ts: int | None = None
++    best_index: int | None = None
++
++    for idx, r in enumerate(eligible):
++        name = r["name"]
++        ts = history.get(name)
++        last_reviewed_at = ts if ts is not None else -1
++
++        if best_name is None:
++            best_name = name
++            best_ts = last_reviewed_at
++            best_index = idx
++            continue
++
++        assert best_ts is not None and best_index is not None
++        if last_reviewed_at < best_ts:
++            best_name = name
++            best_ts = last_reviewed_at
++            best_index = idx
++        elif last_reviewed_at == best_ts:
++            # Break ties by original order: since we iterate in order,
++            # keep the earlier one.
++            if idx < best_index:
++                best_name = name
++                best_index = idx
++
++    return best_name

@@ -1,0 +1,24 @@
+{
+  "collected_at_utc": "2026-06-29T22:06:18.523353+00:00",
+  "dataset_split": "SWE-bench Lite",
+  "prediction_url": "https://raw.githubusercontent.com/AutoCodeRoverSG/auto-code-rover/main/results/acr-run-1/predictions_for_swebench.json",
+  "published_report_note": "Published SWE-bench labels from AutoCodeRover result files; not locally re-evaluated.",
+  "published_resolved_count_in_full_run": 54,
+  "report_url": "https://raw.githubusercontent.com/AutoCodeRoverSG/auto-code-rover/main/results/acr-run-1/new_eval_results/report.json",
+  "selected_patches": 249,
+  "source_agent": "AutoCodeRover",
+  "source_run": "acr-run-1",
+  "source_url": "https://github.com/AutoCodeRoverSG/auto-code-rover/tree/main/results/acr-run-1",
+  "summary_case_resolution_counts": {
+    "RESOLVED_FULL": 54,
+    "RESOLVED_NO": 181,
+    "RESOLVED_PARTIAL": 10
+  },
+  "summary_case_resolution_rates": {
+    "RESOLVED_FULL": 22.04,
+    "RESOLVED_NO": 73.88,
+    "RESOLVED_PARTIAL": 4.08
+  },
+  "summary_url": "https://raw.githubusercontent.com/AutoCodeRoverSG/auto-code-rover/main/results/acr-run-1/new_eval_results/summary.json",
+  "total_public_predictions": 249
+}

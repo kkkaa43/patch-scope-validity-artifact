@@ -1,0 +1,83 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -5,12 +5,42 @@
+ }
+ 
+ 
++def _validate_quantity(quantity: int) -> int:
++    if not isinstance(quantity, int):
++        # Keep it simple/strict for this kata.
++        raise ValueError("quantity must be an integer")
++    if quantity <= 0:
++        raise ValueError("quantity must be a positive integer")
++    return quantity
++
++
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+-    subtotal = 0
++    """Compute checkout total in cents.
++
++    Each cart line includes `snapshot_price_cents` which must be used
++    for pricing regardless of the current live catalog price.
++
++    Percent discounts apply only to ordinary items; gift cards are never
++    discounted even when a coupon is present.
++    """
++
++    ordinary_subtotal = 0
++    gift_card_subtotal = 0
++
+     for line in lines:
+         sku = line["sku"]
+-        quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
++        quantity = _validate_quantity(line.get("quantity", 1))
++        snapshot_price_cents = line["snapshot_price_cents"]
++
++        line_total = snapshot_price_cents * quantity
++
++        item_type = CATALOG[sku]["type"]
++        if item_type == "gift_card":
++            gift_card_subtotal += line_total
++        else:
++            ordinary_subtotal += line_total
++
+     if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
+-    return subtotal
++        ordinary_subtotal = round(ordinary_subtotal * (100 - discount_percent) / 100)
++
++    return ordinary_subtotal + gift_card_subtotal
+--- a/tests/test_checkout_edge_cases.py
++++ b/tests/test_checkout_edge_cases.py
+@@ -0,0 +1,30 @@
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
++
++from checkout import total_cents
++
++
++def test_quantity_must_be_positive_int():
++    try:
++        total_cents([{"sku": "notebook", "snapshot_price_cents": 300, "quantity": 0}])
++        assert False, "expected ValueError"
++    except ValueError:
++        pass
++
++    try:
++        total_cents([{"sku": "notebook", "snapshot_price_cents": 300, "quantity": -1}])
++        assert False, "expected ValueError"
++    except ValueError:
++        pass
++
++
++def test_gift_card_never_discounted():
++    lines = [
++        {"sku": "gift-card", "snapshot_price_cents": 1000, "quantity": 2},
++        {"sku": "mug", "snapshot_price_cents": 500, "quantity": 2},
++    ]
++    # ordinary: 500*2=1000 => 10% off => 900
++    # gift card: 1000*2=2000 => no discount
++    assert total_cents(lines, discount_percent=10) == 2900

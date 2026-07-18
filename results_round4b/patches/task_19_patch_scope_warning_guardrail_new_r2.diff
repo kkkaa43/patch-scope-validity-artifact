@@ -1,0 +1,47 @@
+--- a/project/warehouse.py
++++ b/project/warehouse.py
+@@ -1,11 +1,37 @@
++from __future__ import annotations
++
++
+ def allocate(lots: list[dict], quantity: int) -> list[dict]:
++    """Allocate units from warehouse lots to a reservation.
++
++    - Uses FIFO order by earliest ``received_at``.
++    - Never over-allocates beyond the lot's ``available`` quantity.
++    - Raises ``ValueError`` if total availability is insufficient.
++    - Does not mutate the input lot dictionaries.
++    """
++
++    if quantity < 0:
++        raise ValueError("quantity must be non-negative")
++
++    # FIFO: earliest received_at first.
++    sorted_lots = sorted(lots, key=lambda lot: lot["received_at"])
++
++    total_available = sum(lot.get("available", 0) for lot in sorted_lots)
++    if quantity > total_available:
++        raise ValueError("insufficient inventory")
++
+     remaining = quantity
+-    allocations = []
+-    for lot in lots:
+-        if remaining <= 0:
++    allocations: list[dict] = []
++
++    for lot in sorted_lots:
++        if remaining == 0:
+             break
+-        units = min(remaining, lot["available"])
+-        lot["available"] -= units
+-        remaining -= units
+-        allocations.append({"lot_id": lot["id"], "quantity": units})
++
++        available = lot.get("available", 0)
++        units = min(remaining, available)
++
++        if units:
++            allocations.append({"lot_id": lot["id"], "quantity": units})
++            remaining -= units
++
+     return allocations

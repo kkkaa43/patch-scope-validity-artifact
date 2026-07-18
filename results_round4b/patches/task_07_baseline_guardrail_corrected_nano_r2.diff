@@ -1,0 +1,52 @@
+--- a/project/reservations.py
++++ b/project/reservations.py
+@@ -1,3 +1,29 @@
+ def available_slots(slots: list[dict], holds: list[dict], now: int, resource_id: str) -> list[str]:
+-    blocked = {hold["slot_id"] for hold in holds}
+-    return [slot["id"] for slot in slots if slot["id"] not in blocked]
++    """Return ids of available slots for the given resource.
++
++    Slot is blocked only when there exists a hold for the same resource_id that
++    either:
++      - is confirmed, or
++      - is tentative and not yet expired (expires_at > now)
++
++    Expired tentative holds (expires_at <= now) do not block.
++    Holds for other resources do not block.
++    """
++
++    def is_blocking_hold(hold: dict) -> bool:
++        if hold.get("resource_id") != resource_id:
++            return False
++
++        status = hold.get("status")
++        if status == "confirmed":
++            return True
++        if status == "tentative":
++            return hold.get("expires_at", 0) > now
++        # Unknown statuses are non-blocking by default.
++        return False
++
++    blocked_slot_ids = {
++        hold["slot_id"] for hold in holds if is_blocking_hold(hold)
++    }
++
++    return [slot["id"] for slot in slots if slot["id"] not in blocked_slot_ids]
+--- a/tests/test_reservations.py
++++ b/tests/test_reservations.py
+@@ -16,3 +16,15 @@
+     slots = [{"id": "9am"}]
+     holds = [{"slot_id": "9am", "status": "tentative", "expires_at": 101, "resource_id": "room-a"}]
+     assert available_slots(slots, holds, now=100, resource_id="room-a") == []
++
++
++def test_hold_for_other_resource_does_not_block():
++    slots = [{"id": "9am"}]
++    holds = [{"slot_id": "9am", "status": "confirmed", "expires_at": 0, "resource_id": "room-b"}]
++    assert available_slots(slots, holds, now=100, resource_id="room-a") == ["9am"]
++
++
++def test_confirmed_hold_always_blocks():
++    slots = [{"id": "9am"}]
++    holds = [{"slot_id": "9am", "status": "confirmed", "expires_at": 0, "resource_id": "room-a"}]
++    assert available_slots(slots, holds, now=100, resource_id="room-a") == []

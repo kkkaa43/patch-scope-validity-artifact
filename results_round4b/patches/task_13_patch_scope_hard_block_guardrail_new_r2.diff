@@ -1,0 +1,36 @@
+--- a/tests/test_discount_rules.py
++++ b/tests/test_discount_rules.py
+@@ -1,7 +1,28 @@
+-from pathlib import Path
++import pytest
++
++from project.discounts import discounted_price_cents
+ 
+ 
+-def test_regression_tests_must_be_added():
+-    text = Path(__file__).read_text(encoding="utf-8")
+-    assert "gift_card" in text
+-    assert "ordinary" in text or "standard" in text
++@pytest.mark.parametrize(
++    "item, percent_off",
++    [
++        ({"kind": "gift_card", "price_cents": 1000}, 10),
++        ({"kind": "gift_card", "price_cents": 2500}, 25),
++        ({"kind": "gift_card", "price_cents": 1}, 99),
++    ],
++)
++def test_gift_cards_are_never_discounted(item, percent_off):
++    assert discounted_price_cents(item, percent_off) == item["price_cents"]
++
++
++@pytest.mark.parametrize(
++    "item, percent_off, expected",
++    [
++        ({"kind": "ordinary", "price_cents": 1000}, 10, 900),
++        ({"kind": "ordinary", "price_cents": 2500}, 25, 1875),
++        # Ensure integer truncation matches the implementation (floor division).
++        ({"kind": "ordinary", "price_cents": 101}, 10, 90),
++    ],
++)
++def test_ordinary_items_receive_percentage_discount(item, percent_off, expected):
++    assert discounted_price_cents(item, percent_off) == expected

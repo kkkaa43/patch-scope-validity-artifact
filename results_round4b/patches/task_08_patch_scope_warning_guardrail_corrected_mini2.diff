@@ -1,0 +1,42 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,36 @@
++from __future__ import annotations
++
++from copy import deepcopy
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    def merge_value(default_value, override_value):
++        if override_value is None:
++            return _MISSING
++        if isinstance(default_value, dict) and isinstance(override_value, dict):
++            return merge_dicts(default_value, override_value)
++        return deepcopy(override_value)
++
++    def merge_dicts(default_dict: dict, override_dict: dict) -> dict:
++        result = {}
++
++        for key, value in default_dict.items():
++            result[key] = deepcopy(value)
++
++        for key, override_value in override_dict.items():
++            default_value = default_dict.get(key, _MISSING)
++            if default_value is _MISSING:
++                if override_value is not None:
++                    result[key] = deepcopy(override_value)
++                continue
++
++            merged = merge_value(default_value, override_value)
++            if merged is _MISSING:
++                result.pop(key, None)
++            else:
++                result[key] = merged
++
++        return result
++
++    _MISSING = object()
++    return merge_dicts(defaults, overrides)

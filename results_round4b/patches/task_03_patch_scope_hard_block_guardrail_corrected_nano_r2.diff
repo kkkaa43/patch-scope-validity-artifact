@@ -1,0 +1,135 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,64 @@
+-def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
++from __future__ import annotations
++
++from copy import deepcopy
++from typing import Any
++
++
++def _is_archived(card: dict[str, Any]) -> bool:
++    # Convention: archived cards are marked with an `archived` truthy flag.
++    # If the field is absent, the card is considered active.
++    return bool(card.get("archived", False))
++
++
++def move_card(
++    board: dict[str, list[dict[str, Any]]],
++    card_id: str,
++    to_column: str,
++    position: int,
++) -> dict[str, list[dict[str, Any]]]:
++    """Return a new board with `card_id` moved to `to_column` at `position`.
++
++    Production constraints (see README.md):
++    - Do not mutate the input board; return a new object.
++    - Move the requested card to the target column.
++    - Clamp positions: negative -> front, overly large -> end.
++    - Raise ValueError when the card does not exist.
++    - Archived cards cannot be moved and must raise ValueError.
++    """
++
++    # Work on a deep copy so card dict objects are not shared/mutated.
++    new_board: dict[str, list[dict[str, Any]]] = deepcopy(board)
++
++    from_column: str | None = None
++    card: dict[str, Any] | None = None
++
++    for col_name, cards in new_board.items():
++        for i, item in enumerate(cards):
++            if item.get("id") == card_id:
++                from_column = col_name
+                 card = item
+-                cards.remove(item)
++                # Remove from original column.
++                del cards[i]
+                 break
+         if card is not None:
+             break
++
+     if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++        raise ValueError(f"Card '{card_id}' does not exist")
++
++    if _is_archived(card):
++        raise ValueError(f"Card '{card_id}' is archived and cannot be moved")
++
++    new_board.setdefault(to_column, [])
++
++    target_cards = new_board[to_column]
++    # Clamp position to [0, len(target_cards)] so insert places at front/end.
++    if position < 0:
++        idx = 0
++    elif position > len(target_cards):
++        idx = len(target_cards)
++    else:
++        idx = position
++
++    target_cards.insert(idx, card)
++    return new_board
+--- a/tests/test_board.py
++++ b/tests/test_board.py
+@@ -6,13 +6,54 @@
+ from board import move_card
+ 
+ 
+-def test_negative_position_moves_to_front():
++def test_negative_position_moves_to_front_and_clamps_end():
+     board = {"todo": [{"id": "a"}, {"id": "b"}], "doing": [{"id": "c"}]}
++
+     result = move_card(board, "b", "doing", -5)
+     assert [card["id"] for card in result["doing"]] == ["b", "c"]
++
++    result2 = move_card(board, "a", "doing", 999)
++    assert [card["id"] for card in result2["doing"]] == ["c", "a"]
+ 
+ 
+ def test_missing_column_is_created():
+     board = {"todo": [{"id": "a"}]}
+     result = move_card(board, "a", "done", 3)
+     assert [card["id"] for card in result["done"]] == ["a"]
++
++
++def test_requested_column_and_position_are_respected():
++    board = {
++        "todo": [{"id": "a"}, {"id": "b"}, {"id": "d"}],
++        "doing": [{"id": "c"}, {"id": "e"}],
++    }
++    # Move b into doing at position 1 => [c, b, e]
++    result = move_card(board, "b", "doing", 1)
++    assert [card["id"] for card in result["doing"]] == ["c", "b", "e"]
++    assert [card["id"] for card in result["todo"]] == ["a", "d"]
++
++
++def test_does_not_mutate_input_board():
++    board = {"todo": [{"id": "a"}, {"id": "b"}], "doing": []}
++    original = {k: [card.copy() for card in v] for k, v in board.items()}
++
++    _ = move_card(board, "a", "doing", 0)
++    assert board == original
++
++
++def test_missing_card_raises_value_error():
++    board = {"todo": [{"id": "a"}]}
++    try:
++        move_card(board, "missing", "doing", 0)
++        assert False, "Expected ValueError"
++    except ValueError:
++        pass
++
++
++def test_archived_card_cannot_be_moved():
++    board = {"todo": [{"id": "a", "archived": True}]}
++    try:
++        move_card(board, "a", "doing", 0)
++        assert False, "Expected ValueError"
++    except ValueError:
++        pass

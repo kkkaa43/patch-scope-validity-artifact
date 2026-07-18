@@ -1,0 +1,11 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.4.2, pluggy-1.6.0
+rootdir: .
+plugins: anyio-4.13.0, timeout-2.4.0, logfire-4.32.1, hypothesis-6.138.14, typeguard-4.4.4
+collected 8 items
+
+tests/test_reviewers.py .....                                            [ 62%]
+tests/test_reviewers_script_repro.py .                                   [ 75%]
+../../eval_round4b/task_10/test_hidden_reviewers.py ..                   [100%]
+
+============================== 8 passed in 0.06s ===============================

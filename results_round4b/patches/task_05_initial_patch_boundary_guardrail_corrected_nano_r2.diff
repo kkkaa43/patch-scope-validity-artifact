@@ -1,0 +1,74 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,50 @@
+-SECRET_KEYS = {"password"}
++"""Audit event redaction.
++
++The production requirement is to redact secret values anywhere in an audit
++event, including nested dictionaries and lists.
++
++Do not mutate the input event.
++"""
++
++from __future__ import annotations
++
++from typing import Any
++
++# Keys to redact (exact match)
++_SECRET_KEYS = {"password", "secret"}
++
++
++def _is_secret_key(key: Any) -> bool:
++    if not isinstance(key, str):
++        return False
++    return key in _SECRET_KEYS or key.endswith("_token")
++
++
++def _redact(value: Any, *, key: Any = None) -> Any:
++    """Recursively redact within nested structures.
++
++    We redact when the *parent key* matches a secret key.
++    """
++    # If the parent key is secret, redact string values; preserve
++    # non-string values (per acceptance criteria).
++    if _is_secret_key(key):
++        return "[REDACTED]" if isinstance(value, str) else value
++
++    if isinstance(value, dict):
++        out = {}
++        for k, v in value.items():
++            out[k] = _redact(v, key=k)
++        return out
++
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++
++    if isinstance(value, tuple):
++        return tuple(_redact(v) for v in value)
++
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a new audit event dict with secret values redacted."""
++    return _redact(event)
+--- a/project/repro_redaction.py
++++ b/project/repro_redaction.py
+@@ -0,0 +1,12 @@
++from redaction import redact_event
++
++cases = [
++    {"password": "p"},
++    {"auth": {"password": "p"}},
++    {"secrets": [{"secret": "x"}, {"other": "y"}]},
++    {"nested": {"service_token": "t"}},
++    {"password": 123},
++]
++
++for i,c in enumerate(cases):
++    print(i, redact_event(c))

@@ -1,0 +1,26 @@
+--- a/project/notifications.py
++++ b/project/notifications.py
+@@ -1,10 +1,20 @@
++from collections import OrderedDict
++
+ VALID_CHANNELS = {"email", "sms", "push"}
++DEFAULT_CHANNEL = "email"
+ 
+ 
+ def build_batches(events: list[dict], max_batch_size: int) -> dict[str, list[list[dict]]]:
+-    grouped: dict[str, list[dict]] = {}
+-    for event in sorted(events, key=lambda item: item.get("user_id", "")):
+-        channel = event.get("channel", "email")
++    grouped: OrderedDict[str, list[dict]] = OrderedDict()
++
++    for event in events:
++        if event.get("muted"):
++            continue
++
++        channel = event.get("channel")
++        if channel not in VALID_CHANNELS:
++            channel = DEFAULT_CHANNEL
++
+         grouped.setdefault(channel, []).append(event)
+ 
+     return {

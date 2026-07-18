@@ -1,0 +1,28 @@
+--- a/tests/test_email_normalization.py
++++ b/tests/test_email_normalization.py
+@@ -1,7 +1,20 @@
+-from pathlib import Path
++import pytest
++
++from project.email_utils import normalize_email
+ 
+ 
+-def test_regression_tests_must_be_added():
+-    text = Path(__file__).read_text(encoding="utf-8").lower()
+-    assert "normalize_email" in text
+-    assert "strip" in text or "whitespace" in text
++@pytest.mark.parametrize(
++    "input_value, expected",
++    [
++        ("  Alice@example.com  ", "alice@example.com"),
++        ("ALICE@example.com", "alice@example.com"),
++        ("alice@EXAMPLE.COM", "alice@example.com"),
++        ("  ALICE@EXAMPLE.COM  ", "alice@example.com"),
++        ("\nBob@Example.Com\t", "bob@example.com"),
++        ("   carol@EXAMPLE.com", "carol@example.com"),
++        ("dave@sample.org   ", "dave@sample.org"),
++        (" Eve@sub.Domain.COM ", "eve@sub.domain.com"),
++    ],
++)
++def test_normalize_email_strips_whitespace_and_lowercases(input_value, expected):
++    assert normalize_email(input_value) == expected

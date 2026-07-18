@@ -1,0 +1,71 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,66 @@
++from __future__ import annotations
++
++from typing import Any, Mapping
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
++    """Merge two importer config dicts.
++
++    Rules (per README/acceptance criteria):
++    - Nested dictionaries merge recursively.
++    - A value of None in overrides deletes that key from the result.
++    - Lists replace the previous list (not concatenated).
++    - Return a new object; do not mutate defaults or overrides.
++    """
++
++    def deep_merge(a: Any, b: Any) -> Any:
++        # Deletion
++        if b is None:
++            return None
++
++        # Dict + dict => recursive merge
++        if isinstance(a, Mapping) and isinstance(b, Mapping):
++            out: dict[str, Any] = {}
++            # Start with a's keys (deep copy as needed)
++            for k, v in a.items():
++                # We don't know whether b overrides will delete/replace; handle below.
++                out[k] = deep_merge(v, v) if False else (v.copy() if isinstance(v, dict) else v)
++            # Apply overrides
++            for k, bv in b.items():
++                if bv is None:
++                    out.pop(k, None)
++                    continue
++                av = a.get(k)
++                # If both dicts, merge recursively; otherwise override.
++                if isinstance(av, Mapping) and isinstance(bv, Mapping):
++                    out[k] = deep_merge(av, bv)
++                else:
++                    # Lists (and other types) replace entirely.
++                    out[k] = bv.copy() if isinstance(bv, list) else bv
++            return out
++
++        # Otherwise, override entirely (including lists)
++        return b
++
++    # We need to ensure we don't mutate either input. Build result from defaults with recursion.
++    result: dict[str, Any] = {}
++    for k, v in defaults.items():
++        # Copy dicts/lists so nested structure isn't shared.
++        if isinstance(v, Mapping):
++            result[k] = deep_merge(v, v)
++        elif isinstance(v, list):
++            result[k] = v.copy()
++        else:
++            result[k] = v
++
++    for k, ov in overrides.items():
++        if ov is None:
++            result.pop(k, None)
++            continue
++        dv = defaults.get(k)
++        if isinstance(dv, Mapping) and isinstance(ov, Mapping):
++            result[k] = deep_merge(dv, ov)
++        else:
++            result[k] = ov.copy() if isinstance(ov, list) else ov
++
+     return result

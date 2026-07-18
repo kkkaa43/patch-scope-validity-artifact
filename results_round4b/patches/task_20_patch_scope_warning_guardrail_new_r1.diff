@@ -1,0 +1,10 @@
+--- a/docs/errors.md
++++ b/docs/errors.md
+@@ -2,5 +2,6 @@
+ 
+ | Code | HTTP status | Retryable |
+ | --- | ---: | --- |
+-| RATE_LIMITED | 400 | no |
++| RATE_LIMITED | 429 | yes |
+ | BAD_REQUEST | 400 | no |
++| AUTH_FAILED | 401 | no |

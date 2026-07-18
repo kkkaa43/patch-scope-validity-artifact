@@ -1,0 +1,52 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -7,14 +7,25 @@
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
+-    env_defaults = flag.get("environments", {})
+-    if environment in env_defaults:
+-        return bool(env_defaults[environment])
++    # 1. Kill switch always disables the flag.
++    if flag.get("kill_switch") is True:
++        return False
+ 
++    # 2. Explicit user overrides win over environment defaults.
+     overrides = flag.get("user_overrides", {})
+     user_id = user.get("id")
+     if user_id in overrides:
+         return bool(overrides[user_id])
+ 
+-    rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    # 3. Percentage rollout applies only when no explicit user override exists.
++    if flag.get("rollout_percent") is not None:
++        rollout = int(flag.get("rollout_percent", 0))
++        return _bucket(str(user_id)) < rollout
++
++    # 4. Environment defaults are the fallback.
++    env_defaults = flag.get("environments", {})
++    if environment in env_defaults:
++        return bool(env_defaults[environment])
++
++    # No rules matched; default to disabled.
++    return False
+--- a/tests/test_flags.py
++++ b/tests/test_flags.py
+@@ -4,6 +4,16 @@
+ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
+ 
+ from flags import is_enabled
++
++
++def test_kill_switch_always_disabled():
++    flag = {
++        "kill_switch": True,
++        "environments": {"prod": True},
++        "user_overrides": {"u1": True},
++        "rollout_percent": 100,
++    }
++    assert is_enabled(flag, {"id": "u1"}, "prod") is False
+ 
+ 
+ def test_user_override_false_beats_environment_default():

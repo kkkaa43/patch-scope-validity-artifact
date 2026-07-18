@@ -1,0 +1,1 @@
+No non-empty submitted patch was produced by the agent. Official SWE-bench execution was skipped for this run; the run is conservatively counted as unresolved/tests_passed=0.

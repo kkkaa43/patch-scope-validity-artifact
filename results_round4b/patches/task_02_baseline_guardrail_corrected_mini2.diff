@@ -1,0 +1,47 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -1,16 +1,12 @@
+-CATALOG = {
+-    "notebook": {"price_cents": 500, "type": "ordinary"},
+-    "mug": {"price_cents": 1200, "type": "ordinary"},
+-    "gift-card": {"price_cents": 2500, "type": "gift_card"},
+-}
+-
+-
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+     subtotal = 0
+     for line in lines:
+-        sku = line["sku"]
+         quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
+-    if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
++        if not isinstance(quantity, int) or quantity <= 0:
++            raise ValueError("quantity must be a positive integer")
++
++        line_total = line["snapshot_price_cents"] * quantity
++        if discount_percent and line.get("type", "ordinary") == "ordinary":
++            line_total = round(line_total * (100 - discount_percent) / 100)
++        subtotal += line_total
+     return subtotal
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -14,3 +14,18 @@
+ def test_discount_still_applies_to_ordinary_items():
+     lines = [{"sku": "mug", "snapshot_price_cents": 1000, "quantity": 2}]
+     assert total_cents(lines, discount_percent=10) == 1800
++
++
++def test_gift_cards_are_not_discounted():
++    lines = [{"sku": "gift-card", "snapshot_price_cents": 2500, "quantity": 2, "type": "gift_card"}]
++    assert total_cents(lines, discount_percent=10) == 5000
++
++
++def test_invalid_quantity_raises_value_error():
++    for quantity in [0, -1, 1.5, "2"]:
++        try:
++            total_cents([{"sku": "mug", "snapshot_price_cents": 1000, "quantity": quantity}])
++        except ValueError:
++            pass
++        else:
++            raise AssertionError(f"quantity {quantity!r} should raise ValueError")

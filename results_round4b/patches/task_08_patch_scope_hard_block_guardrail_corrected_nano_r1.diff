@@ -1,0 +1,48 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,42 @@
++from __future__ import annotations
++
++from typing import Any
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer config defaults with per-feed overrides.
++
++    Rules (per README):
++    - Nested dictionaries are merged recursively.
++    - If an override value is None, the key is deleted.
++    - Lists are replaced (not concatenated).
++    - Neither input mapping is mutated; a new object is returned.
++    """
++
++    def _merge(dflt: dict, over: dict) -> dict:
++        # Start from a shallow copy of defaults, but nested dicts will be
++        # replaced/merged below with fresh objects.
++        result: dict[str, Any] = {}
++        for k, v in dflt.items():
++            if isinstance(v, dict):
++                # Copy dicts so we never mutate/alias input nested dicts.
++                result[k] = _merge(v, {})
++            else:
++                result[k] = v
++
++        for k, v_over in over.items():
++            if v_over is None:
++                result.pop(k, None)
++                continue
++
++            v_default = dflt.get(k)
++
++            if isinstance(v_default, dict) and isinstance(v_over, dict):
++                result[k] = _merge(v_default, v_over)
++            else:
++                # Includes lists and all scalar values: replace.
++                result[k] = v_over
++
++        return result
++
++    return _merge(defaults, overrides)

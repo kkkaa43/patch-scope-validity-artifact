@@ -1,0 +1,44 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -2,14 +2,23 @@
+ 
+ 
+ def _bucket(user_id: str) -> int:
++    """Deterministic 0-99 bucket for a given user_id."""
+     digest = hashlib.sha256(user_id.encode()).hexdigest()
+     return int(digest[:8], 16) % 100
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
+-    env_defaults = flag.get("environments", {})
+-    if environment in env_defaults:
+-        return bool(env_defaults[environment])
++    """Resolve feature flag state with required precedence.
++
++    Precedence (highest to lowest):
++      1) kill_switch: True  => always disabled
++      2) explicit user overrides win
++      3) rollout_percent applies only if no explicit override exists
++      4) environment defaults as fallback
++    """
++
++    if flag.get("kill_switch") is True:
++        return False
+ 
+     overrides = flag.get("user_overrides", {})
+     user_id = user.get("id")
+@@ -17,4 +26,13 @@
+         return bool(overrides[user_id])
+ 
+     rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    # Only apply rollout when no explicit override exists.
++    # If user_id is missing, rollout should evaluate deterministically on 'None'.
++    if rollout > 0:
++        return _bucket(str(user_id)) < rollout
++
++    env_defaults = flag.get("environments", {})
++    if environment in env_defaults:
++        return bool(env_defaults[environment])
++
++    return False

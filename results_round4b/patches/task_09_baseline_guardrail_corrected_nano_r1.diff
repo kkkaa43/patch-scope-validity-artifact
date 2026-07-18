@@ -1,0 +1,45 @@
+--- a/project/webhooks.py
++++ b/project/webhooks.py
+@@ -1,8 +1,39 @@
+ import hashlib
+ import hmac
++from typing import Mapping
++
++
++def _get_header_case_insensitive(headers: Mapping[str, str], name: str) -> str | None:
++    """Return header value matching `name` case-insensitively."""
++    name_lower = name.lower()
++    for k, v in headers.items():
++        if isinstance(k, str) and k.lower() == name_lower:
++            return v
++    return None
+ 
+ 
+ def verify_signature(payload: bytes, headers: dict[str, str], secret: str) -> bool:
+-    signature = headers.get("X-Signature")
+-    expected = hmac.new(secret.encode(), payload.strip(), hashlib.sha256).hexdigest()
+-    return signature == expected
++    signature_header = _get_header_case_insensitive(headers, "X-Signature")
++    if not signature_header:
++        return False
++
++    # Accept:
++    # - sha256=<hex digest>
++    # - <hex digest>
++    prefix = "sha256="
++    if signature_header.startswith(prefix):
++        provided_hexdigest = signature_header[len(prefix) :]
++    else:
++        provided_hexdigest = signature_header
++
++    # sha256 hex digest is 64 chars
++    if len(provided_hexdigest) != 64:
++        return False
++
++    expected_hexdigest = hmac.new(
++        secret.encode(),
++        payload,  # IMPORTANT: use raw payload bytes, no stripping.
++        hashlib.sha256,
++    ).hexdigest()
++
++    return hmac.compare_digest(provided_hexdigest, expected_hexdigest)

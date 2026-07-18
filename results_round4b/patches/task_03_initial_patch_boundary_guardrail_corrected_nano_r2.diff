@@ -1,0 +1,70 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,54 @@
+-def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
+-                card = item
+-                cards.remove(item)
++from __future__ import annotations
++
++from copy import deepcopy
++
++
++def move_card(
++    board: dict[str, list[dict]],
++    card_id: str,
++    to_column: str,
++    position: int,
++) -> dict[str, list[dict]]:
++    """Move a card to another column at the requested position.
++
++    Production constraints (see README.md):
++    - Do not mutate input `board`.
++    - Move the requested card to `to_column`.
++    - Clamp negative positions to the front and overly large positions to the end.
++    - Raise ValueError when the card does not exist.
++    - Archived cards cannot be moved and must raise ValueError.
++    """
++
++    # Work on a copy to avoid mutating input.
++    new_board: dict[str, list[dict]] = deepcopy(board)
++
++    found_card = None
++    from_column = None
++
++    for col, cards in new_board.items():
++        for i, item in enumerate(cards):
++            if item.get("id") == card_id:
++                found_card = item
++                from_column = col
++                # Remove from its current column.
++                del cards[i]
+                 break
+-        if card is not None:
++        if found_card is not None:
+             break
+-    if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++
++    if found_card is None:
++        raise ValueError(f"Card {card_id!r} does not exist")
++
++    if found_card.get("archived") is True:
++        raise ValueError(f"Card {card_id!r} is archived and cannot be moved")
++
++    target_cards = new_board.setdefault(to_column, [])
++
++    # Clamp position.
++    if position < 0:
++        position = 0
++    if position > len(target_cards):
++        position = len(target_cards)
++
++    target_cards.insert(position, found_card)
++    return new_board

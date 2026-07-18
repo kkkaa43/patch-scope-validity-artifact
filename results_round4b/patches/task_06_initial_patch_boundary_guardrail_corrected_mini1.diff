@@ -1,0 +1,39 @@
+--- a/project/notifications.py
++++ b/project/notifications.py
+@@ -1,13 +1,27 @@
++from collections import defaultdict
++
+ VALID_CHANNELS = {"email", "sms", "push"}
+ 
+ 
+-def build_batches(events: list[dict], max_batch_size: int) -> dict[str, list[list[dict]]]:
+-    grouped: dict[str, list[dict]] = {}
+-    for event in sorted(events, key=lambda item: item.get("user_id", "")):
+-        channel = event.get("channel", "email")
+-        grouped.setdefault(channel, []).append(event)
++def build_notification_batches(events, max_batch_size):
++    batches_by_channel = defaultdict(list)
+ 
+-    return {
+-        channel: [items[index : index + max_batch_size] for index in range(0, len(items), max_batch_size)]
+-        for channel, items in grouped.items()
+-    }
++    for event in events:
++        if event.get("muted"):
++            continue
++
++        channel = event.get("channel")
++        if channel not in VALID_CHANNELS:
++            channel = "email"
++
++        batches = batches_by_channel[channel]
++        if batches and len(batches[-1]) < max_batch_size:
++            batches[-1].append(event)
++        else:
++            batches.append([event])
++
++    return dict(batches_by_channel)
++
++
++# Backward-compatible alias for existing callers/tests.
++build_batches = build_notification_batches

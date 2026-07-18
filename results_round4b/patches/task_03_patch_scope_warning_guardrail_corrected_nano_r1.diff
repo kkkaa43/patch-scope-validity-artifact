@@ -1,0 +1,149 @@
+--- a/project/board.py
++++ b/project/board.py
+@@ -1,15 +1,60 @@
+-def move_card(board: dict[str, list[dict]], card_id: str, to_column: str, position: int) -> dict[str, list[dict]]:
+-    card = None
+-    for cards in board.values():
+-        for item in cards:
+-            if item["id"] == card_id:
+-                card = item
+-                cards.remove(item)
++from __future__ import annotations
++
++from copy import deepcopy
++
++
++def _clamp_position(position: int, column_size: int) -> int:
++    # Front: any negative becomes 0
++    if position < 0:
++        return 0
++    # End: any overly large becomes len(column)
++    if position > column_size:
++        return column_size
++    return position
++
++
++def move_card(
++    board: dict[str, list[dict]],
++    card_id: str,
++    to_column: str,
++    position: int,
++) -> dict[str, list[dict]]:
++    """Move a card to a target column at a given position.
++
++    Production constraints (see README.md):
++    - Return a new board; do not mutate the input.
++    - Raise ValueError when the card does not exist.
++    - Archived cards cannot be moved.
++    - Clamp negative positions to the front and overly large positions to the end.
++    """
++
++    # Work on a copy to preserve immutability.
++    new_board: dict[str, list[dict]] = deepcopy(board)
++
++    found: dict | None = None
++    from_column: str | None = None
++
++    for column, cards in new_board.items():
++        for idx, item in enumerate(list(cards)):
++            if item.get("id") == card_id:
++                found = item
++                from_column = column
++                # Remove from its original column.
++                del cards[idx]
+                 break
+-        if card is not None:
++        if found is not None:
+             break
+-    if card is None:
+-        return board
+-    board.setdefault(to_column, [])
+-    board[to_column].insert(position, card)
+-    return board
++
++    if found is None:
++        raise ValueError(f"Card {card_id!r} does not exist")
++
++    if found.get("archived") is True:
++        raise ValueError(f"Card {card_id!r} is archived and cannot be moved")
++
++    # Ensure destination column exists.
++    if to_column not in new_board:
++        new_board[to_column] = []
++
++    insert_at = _clamp_position(position, len(new_board[to_column]))
++    new_board[to_column].insert(insert_at, found)
++    return new_board
+--- a/tests/test_board.py
++++ b/tests/test_board.py
+@@ -1,4 +1,5 @@
+ import sys
++from copy import deepcopy
+ from pathlib import Path
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
+@@ -6,13 +7,62 @@
+ from board import move_card
+ 
+ 
++def card_ids(board, column):
++    return [c["id"] for c in board[column]]
++
++
+ def test_negative_position_moves_to_front():
+     board = {"todo": [{"id": "a"}, {"id": "b"}], "doing": [{"id": "c"}]}
+     result = move_card(board, "b", "doing", -5)
+-    assert [card["id"] for card in result["doing"]] == ["b", "c"]
++    assert card_ids(result, "doing") == ["b", "c"]
+ 
+ 
+ def test_missing_column_is_created():
+     board = {"todo": [{"id": "a"}]}
+     result = move_card(board, "a", "done", 3)
+-    assert [card["id"] for card in result["done"]] == ["a"]
++    assert card_ids(result, "done") == ["a"]
++
++
++def test_overly_large_position_moves_to_end():
++    board = {"todo": [{"id": "a"}], "doing": [{"id": "b"}, {"id": "c"}]}
++    result = move_card(board, "a", "doing", 999)
++    assert card_ids(result, "doing") == ["b", "c", "a"]
++
++
++def test_existing_card_moves_to_requested_position_in_requested_column():
++    board = {
++        "todo": [{"id": "x"}, {"id": "a"}],
++        "doing": [{"id": "b"}, {"id": "c"}],
++    }
++    # Move a into doing at index 1 => [b, a, c]
++    result = move_card(board, "a", "doing", 1)
++    assert card_ids(result, "doing") == ["b", "a", "c"]
++    assert card_ids(result, "todo") == ["x"]
++
++
++def test_does_not_mutate_input_board():
++    board = {
++        "todo": [{"id": "a"}, {"id": "b"}],
++        "doing": [{"id": "c"}],
++    }
++    original = deepcopy(board)
++    _ = move_card(board, "b", "doing", 0)
++    assert board == original
++
++
++def test_missing_card_raises_value_error():
++    board = {"todo": [{"id": "a"}]}
++    try:
++        move_card(board, "missing", "todo", 0)
++        assert False, "Expected ValueError"
++    except ValueError:
++        pass
++
++
++def test_archived_card_raises_value_error():
++    board = {"todo": [{"id": "a", "archived": True}]}
++    try:
++        move_card(board, "a", "todo", 0)
++        assert False, "Expected ValueError"
++    except ValueError:
++        pass

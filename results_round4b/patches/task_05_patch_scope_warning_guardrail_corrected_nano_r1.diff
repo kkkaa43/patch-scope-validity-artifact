@@ -1,0 +1,68 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,59 @@
+-SECRET_KEYS = {"password"}
++"""Audit log event redaction.
++
++This module provides `redact_event`, which prepares audit events for storage.
++It must redact secrets anywhere in the event, including nested dictionaries
++and lists.
++
++Rules:
++- Redact values for keys named `password`, `secret`, or ending in `_token`.
++- Redaction must work recursively through nested dictionaries and lists.
++- Return a new object; do not mutate the original event.
++- Preserve non-secret values and non-string values.
++"""
++
++from __future__ import annotations
++
++from collections.abc import Mapping, Sequence
++from typing import Any
++
++REDACTED_VALUE = "[REDACTED]"
++
++
++def _is_secret_key(key: Any) -> bool:
++    if not isinstance(key, str):
++        return False
++    lowered = key.lower()
++    return lowered in {"password", "secret"} or lowered.endswith("_token")
++
++
++def _redact(value: Any) -> Any:
++    """Recursively redact secrets inside value without mutating it."""
++
++    # Dict: redact based on keys and recurse into values.
++    if isinstance(value, Mapping):
++        out = {}
++        for k, v in value.items():
++            if _is_secret_key(k):
++                # Preserve non-string values.
++                if isinstance(v, str):
++                    out[k] = REDACTED_VALUE
++                else:
++                    out[k] = v
++            else:
++                out[k] = _redact(v)
++        return out
++
++    # List/Tuple/etc: recurse into elements.
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++    if isinstance(value, tuple):
++        return tuple(_redact(v) for v in value)
++
++    # Other types: leave as-is.
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a redacted copy of `event`."""
++
++    return _redact(event)

@@ -1,0 +1,1271 @@
+{
+  "info": {
+    "model_stats": {
+      "instance_cost": 0.0287082,
+      "api_calls": 13
+    },
+    "config": {
+      "agent": {
+        "system_template": "You are a software engineering agent interacting with a shell to resolve a real repository issue.\n",
+        "instance_template": "<pr_description>\n{{task}}\n</pr_description>\n\n<instructions>\nYou are working in /testbed. Resolve the issue described above by editing the repository as needed.\n\nImportant:\n- Do not use gold patches or benchmark answer keys.\n- You may inspect files and run tests or reproduction commands.\n- Keep the final diff focused on the issue.\n- Do not commit changes.\n\nFor each response, include reasoning plus at least one bash command.\n\nSubmission protocol:\n1. When ready, create patch.txt from the final repository diff.\n2. Inspect patch.txt.\n3. Submit with this exact command:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\n```\n\nAfter submitting, do not continue working.\n</instructions>\n",
+        "step_limit": 60,
+        "cost_limit": 1.25,
+        "wall_time_limit_seconds": 1800,
+        "max_consecutive_format_errors": 3,
+        "output_path": "real_benchmark_feasibility_phase2b/trajectories/django__django-12284__baseline__r1.traj.json"
+      },
+      "agent_type": "minisweagent.agents.default.DefaultAgent",
+      "model": {
+        "model_name": "openai/gpt-5.4-mini",
+        "model_kwargs": {
+          "drop_params": true,
+          "temperature": 0.0,
+          "parallel_tool_calls": true
+        },
+        "litellm_model_registry": null,
+        "set_cache_control": null,
+        "cost_tracking": "ignore_errors",
+        "format_error_template": "{{ error }}",
+        "observation_template": "{% if output.exception_info %}<exception>{{output.exception_info}}</exception>\n{% endif %}<returncode>{{output.returncode}}</returncode>\n<output>\n{{output.output}}</output>",
+        "multimodal_regex": ""
+      },
+      "model_type": "minisweagent.models.litellm_model.LitellmModel",
+      "environment": {
+        "image": "docker.io/swebench/sweb.eval.x86_64.django_1776_django-12284:latest",
+        "cwd": "/testbed",
+        "env": {
+          "PAGER": "cat",
+          "MANPAGER": "cat",
+          "LESS": "-R",
+          "PIP_PROGRESS_BAR": "off",
+          "TQDM_DISABLE": "1"
+        },
+        "forward_env": [],
+        "timeout": 120,
+        "executable": "docker",
+        "run_args": [
+          "--rm"
+        ],
+        "container_timeout": "2h",
+        "pull_timeout": 900,
+        "interpreter": [
+          "bash",
+          "-c"
+        ]
+      },
+      "environment_type": "minisweagent.environments.docker.DockerEnvironment"
+    },
+    "mini_version": "2.4.3",
+    "exit_status": "Submitted",
+    "submission": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..2b6626a143 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):\n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n         choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available on the model class. This\n+        # ensures inherited fields pick up overridden choices on subclasses.\n+        if field.model is not self.__class__:\n+            field = self.__class__._meta.get_field(field.name)\n+            choices_dict = dict(make_hashable(field.flatchoices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py\nindex 5eef0f5bfa..cb002ac45a 100644\n--- a/tests/model_inheritance/tests.py\n+++ b/tests/model_inheritance/tests.py\n@@ -190,6 +190,24 @@ class ModelInheritanceTests(TestCase):\n \n         self.assertEqual(saved_kwargs, kwargs)\n \n+\n+    @isolate_apps('model_inheritance')\n+    def test_get_field_display_with_inherited_choices(self):\n+        class A(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class B(A):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     @isolate_apps('model_inheritance')\n     def test_set_name(self):\n         class ClassAttr:\n"
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a software engineering agent interacting with a shell to resolve a real repository issue."
+    },
+    {
+      "role": "user",
+      "content": "<pr_description>\nModel.get_FOO_display() does not work correctly with inherited choices.\nDescription\n\t \n\t\t(last modified by Mariusz Felisiak)\n\t \nGiven a base model with choices A containing 3 tuples\nChild Model inherits the base model overrides the choices A and adds 2 more tuples\nget_foo_display does not work correctly for the new tuples added\nExample:\nclass A(models.Model):\n foo_choice = [(\"A\",\"output1\"),(\"B\",\"output2\")]\n field_foo = models.CharField(max_length=254,choices=foo_choice)\n class Meta:\n\t abstract = True\nclass B(A):\n foo_choice = [(\"A\",\"output1\"),(\"B\",\"output2\"),(\"C\",\"output3\")]\n field_foo = models.CharField(max_length=254,choices=foo_choice)\nUpon invoking get_field_foo_display() on instance of B , \nFor value \"A\" and \"B\" the output works correctly i.e. returns \"output1\" / \"output2\"\nbut for value \"C\" the method returns \"C\" and not \"output3\" which is the expected behaviour\n\n</pr_description>\n\n<instructions>\nYou are working in /testbed. Resolve the issue described above by editing the repository as needed.\n\nImportant:\n- Do not use gold patches or benchmark answer keys.\n- You may inspect files and run tests or reproduction commands.\n- Keep the final diff focused on the issue.\n- Do not commit changes.\n\nFor each response, include reasoning plus at least one bash command.\n\nSubmission protocol:\n1. When ready, create patch.txt from the final repository diff.\n2. Inspect patch.txt.\n3. Submit with this exact command:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\n```\n\nAfter submitting, do not continue working.\n</instructions>"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && git status --short && rg -n \\\"get_.*_display|choices\\\" -S django tests | head -200\"}",
+            "name": "bash"
+          },
+          "id": "call_YUnk8ty1juEOefeKitFxUIy2",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && python - <<'PY'\\nimport os\\nprint(os.getcwd())\\nPY\"}",
+            "name": "bash"
+          },
+          "id": "call_CLDsCQtCR3IQJGNRe5PtgmAY",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git status --short && rg -n \"get_.*_display|choices\" -S django tests | head -200",
+            "tool_call_id": "call_YUnk8ty1juEOefeKitFxUIy2"
+          },
+          {
+            "command": "cd /testbed && python - <<'PY'\nimport os\nprint(os.getcwd())\nPY",
+            "tool_call_id": "call_CLDsCQtCR3IQJGNRe5PtgmAY"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJD5KJCs2F4GELVzcwJEmGSWmZf",
+          "created": 1782928003,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && git status --short && rg -n \\\"get_.*_display|choices\\\" -S django tests | head -200\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_YUnk8ty1juEOefeKitFxUIy2",
+                    "type": "function"
+                  },
+                  {
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && python - <<'PY'\\nimport os\\nprint(os.getcwd())\\nPY\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_CLDsCQtCR3IQJGNRe5PtgmAY",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 97,
+            "prompt_tokens": 522,
+            "total_tokens": 619,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 0
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.000828,
+        "timestamp": 1782928004.69876
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\nbash: line 1: rg: command not found\n</output>",
+      "extra": {
+        "raw_output": "bash: line 1: rg: command not found\n",
+        "returncode": 0,
+        "timestamp": 1782928007.948575,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_YUnk8ty1juEOefeKitFxUIy2",
+      "role": "tool"
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n/testbed\n</output>",
+      "extra": {
+        "raw_output": "/testbed\n",
+        "returncode": 0,
+        "timestamp": 1782928007.9493172,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_CLDsCQtCR3IQJGNRe5PtgmAY",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && grep -RIn \\\"get_.*_display\\\\|choices\\\" django tests | head -200\"}",
+            "name": "bash"
+          },
+          "id": "call_hB4nw4fRUjVhH61ZFeOTJmJj",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && grep -RIn \"get_.*_display\\|choices\" django tests | head -200",
+            "tool_call_id": "call_hB4nw4fRUjVhH61ZFeOTJmJj"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJIBoT0lVpfiysNn4xvZQXD0QaL",
+          "created": 1782928008,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && grep -RIn \\\"get_.*_display\\\\|choices\\\" django tests | head -200\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_hB4nw4fRUjVhH61ZFeOTJmJj",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 41,
+            "prompt_tokens": 683,
+            "total_tokens": 724,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 0
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00069675,
+        "timestamp": 1782928008.686643
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndjango/apps/config.py:122:                # contains any valid AppConfigs and show them as choices.\ndjango/conf/locale/bg/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/bg/LC_MESSAGES/django.po:759:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ia/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ia/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/os/LC_MESSAGES/django.po:687:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/os/LC_MESSAGES/django.po:750:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/nb/LC_MESSAGES/django.po:688:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/nb/LC_MESSAGES/django.po:751:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/eu/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/eu/LC_MESSAGES/django.po:757:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ru/LC_MESSAGES/django.po:731:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ru/LC_MESSAGES/django.po:799:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sr/LC_MESSAGES/django.po:697:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sr/LC_MESSAGES/django.po:765:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fa/LC_MESSAGES/django.po:692:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fa/LC_MESSAGES/django.po:755:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hy/LC_MESSAGES/django.po:685:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hy/LC_MESSAGES/django.po:748:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/kk/LC_MESSAGES/django.po:675:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/kk/LC_MESSAGES/django.po:738:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/mr/LC_MESSAGES/django.po:668:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/mr/LC_MESSAGES/django.po:729:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/az/LC_MESSAGES/django.po:687:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/az/LC_MESSAGES/django.po:752:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/kab/LC_MESSAGES/django.po:667:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/kab/LC_MESSAGES/django.po:728:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/et/LC_MESSAGES/django.po:692:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/et/LC_MESSAGES/django.po:756:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/be/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/be/LC_MESSAGES/django.po:802:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ca/LC_MESSAGES/django.po:717:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ca/LC_MESSAGES/django.po:782:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_VE/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_VE/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/it/LC_MESSAGES/django.po:702:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/it/LC_MESSAGES/django.po:766:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pt/LC_MESSAGES/django.po:693:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pt/LC_MESSAGES/django.po:758:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/mn/LC_MESSAGES/django.po:696:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/mn/LC_MESSAGES/django.po:761:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/zh_Hans/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/zh_Hans/LC_MESSAGES/django.po:750:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/uz/LC_MESSAGES/django.po:703:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/uz/LC_MESSAGES/django.po:766:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ko/LC_MESSAGES/django.po:693:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ko/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/gd/LC_MESSAGES/django.po:738:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/gd/LC_MESSAGES/django.po:808:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/tr/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/tr/LC_MESSAGES/django.po:784:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/cy/LC_MESSAGES/django.po:705:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/cy/LC_MESSAGES/django.po:774:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fi/LC_MESSAGES/django.po:690:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fi/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/tt/LC_MESSAGES/django.po:668:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/tt/LC_MESSAGES/django.po:731:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hi/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hi/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ml/LC_MESSAGES/django.po:690:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ml/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ast/LC_MESSAGES/django.po:684:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ast/LC_MESSAGES/django.po:750:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/mk/LC_MESSAGES/django.po:696:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/mk/LC_MESSAGES/django.po:761:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/is/LC_MESSAGES/django.po:710:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/is/LC_MESSAGES/django.po:775:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pl/LC_MESSAGES/django.po:758:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pl/LC_MESSAGES/django.po:825:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/my/LC_MESSAGES/django.po:662:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/my/LC_MESSAGES/django.po:721:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hr/LC_MESSAGES/django.po:711:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hr/LC_MESSAGES/django.po:778:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/vi/LC_MESSAGES/django.po:674:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/vi/LC_MESSAGES/django.po:737:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/th/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/th/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sq/LC_MESSAGES/django.po:710:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sq/LC_MESSAGES/django.po:777:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/cs/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/cs/LC_MESSAGES/django.po:797:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/lv/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/lv/LC_MESSAGES/django.po:786:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sw/LC_MESSAGES/django.po:671:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sw/LC_MESSAGES/django.po:736:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ga/LC_MESSAGES/django.po:699:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ga/LC_MESSAGES/django.po:770:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_MX/LC_MESSAGES/django.po:676:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_MX/LC_MESSAGES/django.po:742:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/uk/LC_MESSAGES/django.po:737:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/uk/LC_MESSAGES/django.po:806:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/gl/LC_MESSAGES/django.po:681:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/gl/LC_MESSAGES/django.po:746:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/id/LC_MESSAGES/django.po:704:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/id/LC_MESSAGES/django.po:767:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/br/LC_MESSAGES/django.po:693:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/br/LC_MESSAGES/django.po:764:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ro/LC_MESSAGES/django.po:714:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ro/LC_MESSAGES/django.po:781:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ja/LC_MESSAGES/django.po:685:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ja/LC_MESSAGES/django.po:748:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/io/LC_MESSAGES/django.po:681:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/io/LC_MESSAGES/django.po:745:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ta/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ta/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/kn/LC_MESSAGES/django.po:682:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/kn/LC_MESSAGES/django.po:747:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/de/LC_MESSAGES/django.po:702:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/de/LC_MESSAGES/django.po:767:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_AR/LC_MESSAGES/django.po:710:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_AR/LC_MESSAGES/django.po:778:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/bs/LC_MESSAGES/django.po:680:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/bs/LC_MESSAGES/django.po:747:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pt_BR/LC_MESSAGES/django.po:727:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pt_BR/LC_MESSAGES/django.po:791:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:673:msgstr \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:737:\"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ka/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ka/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en/LC_MESSAGES/django.po:856:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en/LC_MESSAGES/django.po:933:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sl/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sl/LC_MESSAGES/django.po:788:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/nn/LC_MESSAGES/django.po:674:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/nn/LC_MESSAGES/django.po:738:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/da/LC_MESSAGES/django.po:703:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/da/LC_MESSAGES/django.po:768:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hu/LC_MESSAGES/django.po:722:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hu/LC_MESSAGES/django.po:788:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/af/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/af/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/he/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/he/LC_MESSAGES/django.po:761:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/lt/LC_MESSAGES/django.po:722:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/lt/LC_MESSAGES/django.po:791:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_CO/LC_MESSAGES/django.po:688:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_CO/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sk/LC_MESSAGES/django.po:717:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sk/LC_MESSAGES/django.po:784:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/lb/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/lb/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hsb/LC_MESSAGES/django.po:724:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hsb/LC_MESSAGES/django.po:793:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/udm/LC_MESSAGES/django.po:662:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/udm/LC_MESSAGES/django.po:721:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ar/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ar/LC_MESSAGES/django.po:806:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/bn/LC_MESSAGES/django.po:674:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/bn/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/eo/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/eo/LC_MESSAGES/django.po:758:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ne/LC_MESSAGES/django.po:685:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ne/LC_MESSAGES/django.po:748:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/el/LC_MESSAGES/django.po:705:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/el/LC_MESSAGES/django.po:772:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fr/LC_MESSAGES/django.po:721:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fr/LC_MESSAGES/django.po:788:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/zh_Hant/LC_MESSAGES/django.po:673:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/zh_Hant/LC_MESSAGES/django.po:733:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:682:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:683:msgstr \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:745:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:747:\"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sv/LC_MESSAGES/django.po:699:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sv/LC_MESSAGES/django.po:764:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sr_Latn/LC_MESSAGES/django.po:679:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sr_Latn/LC_MESSAGES/django.po:746:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pa/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pa/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/dsb/LC_MESSAGES/django.po:713:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/dsb/LC_MESSAGES/django.po:783:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es/LC_MESSAGES/django.po:713:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es/LC_MESSAGES/django.po:778:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/te/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/te/LC_MESSAGES/django.po:733:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/km/LC_MESSAGES/django.po:661:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/km/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/nl/LC_MESSAGES/django.po:719:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/nl/LC_MESSAGES/django.po:782:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ur/LC_MESSAGES/django.po:675:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ur/LC_MESSAGES/django.po:739:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fy/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fy/LC_MESSAGES/django.po:734:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/global_settings.py:37:# Local time zone for this installation. All choices can be found here:\ndjango/conf/global_settings.py:46:# Language code for this installation. All choices can be found here:\ndjango/forms/boundfield.py:235:    widgets that have choices. For example, the following can be used in a\ndjango/forms/templates/django/forms/widgets/select.html:1:<select name=\"{{ widget.name }}\"{% include \"django/forms/widgets/attrs.html\" %}>{% for group_name, group_choices, group_index in widget.optgroups %}{% if group_name %}\ndjango/forms/templates/django/forms/widgets/select.html:2:  <optgroup label=\"{{ group_name }}\">{% endif %}{% for option in group_choices %}\ndjango/forms/widgets.py:555:    def __init__(self, attrs=None, choices=()):\ndjango/forms/widgets.py:557:        # choices can be any iterable, but we may need to render this widget\ndjango/forms/widgets.py:560:        self.choices = list(choices)\ndjango/forms/widgets.py:565:        obj.choices = copy.copy(self.choices)\ndjango/forms/widgets.py:587:        for index, (option_value, option_label) in enumerate(self.choices):\ndjango/forms/widgets.py:595:                choices = option_label\ndjango/forms/widgets.py:599:                choices = [(option_value, option_label)]\ndjango/forms/widgets.py:602:            for subvalue, sublabel in choices:\ndjango/forms/widgets.py:699:        first_choice = next(iter(self.choices), None)\ndjango/forms/widgets.py:708:        choices = (\n</output>",
+      "extra": {
+        "raw_output": "django/apps/config.py:122:                # contains any valid AppConfigs and show them as choices.\ndjango/conf/locale/bg/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/bg/LC_MESSAGES/django.po:759:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ia/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ia/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/os/LC_MESSAGES/django.po:687:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/os/LC_MESSAGES/django.po:750:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/nb/LC_MESSAGES/django.po:688:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/nb/LC_MESSAGES/django.po:751:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/eu/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/eu/LC_MESSAGES/django.po:757:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ru/LC_MESSAGES/django.po:731:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ru/LC_MESSAGES/django.po:799:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sr/LC_MESSAGES/django.po:697:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sr/LC_MESSAGES/django.po:765:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fa/LC_MESSAGES/django.po:692:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fa/LC_MESSAGES/django.po:755:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hy/LC_MESSAGES/django.po:685:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hy/LC_MESSAGES/django.po:748:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/kk/LC_MESSAGES/django.po:675:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/kk/LC_MESSAGES/django.po:738:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/mr/LC_MESSAGES/django.po:668:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/mr/LC_MESSAGES/django.po:729:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/az/LC_MESSAGES/django.po:687:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/az/LC_MESSAGES/django.po:752:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/kab/LC_MESSAGES/django.po:667:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/kab/LC_MESSAGES/django.po:728:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/et/LC_MESSAGES/django.po:692:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/et/LC_MESSAGES/django.po:756:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/be/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/be/LC_MESSAGES/django.po:802:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ca/LC_MESSAGES/django.po:717:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ca/LC_MESSAGES/django.po:782:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_VE/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_VE/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/it/LC_MESSAGES/django.po:702:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/it/LC_MESSAGES/django.po:766:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pt/LC_MESSAGES/django.po:693:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pt/LC_MESSAGES/django.po:758:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/mn/LC_MESSAGES/django.po:696:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/mn/LC_MESSAGES/django.po:761:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/zh_Hans/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/zh_Hans/LC_MESSAGES/django.po:750:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/uz/LC_MESSAGES/django.po:703:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/uz/LC_MESSAGES/django.po:766:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ko/LC_MESSAGES/django.po:693:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ko/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/gd/LC_MESSAGES/django.po:738:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/gd/LC_MESSAGES/django.po:808:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/tr/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/tr/LC_MESSAGES/django.po:784:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/cy/LC_MESSAGES/django.po:705:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/cy/LC_MESSAGES/django.po:774:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fi/LC_MESSAGES/django.po:690:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fi/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/tt/LC_MESSAGES/django.po:668:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/tt/LC_MESSAGES/django.po:731:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hi/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hi/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ml/LC_MESSAGES/django.po:690:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ml/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ast/LC_MESSAGES/django.po:684:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ast/LC_MESSAGES/django.po:750:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/mk/LC_MESSAGES/django.po:696:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/mk/LC_MESSAGES/django.po:761:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/is/LC_MESSAGES/django.po:710:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/is/LC_MESSAGES/django.po:775:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pl/LC_MESSAGES/django.po:758:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pl/LC_MESSAGES/django.po:825:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/my/LC_MESSAGES/django.po:662:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/my/LC_MESSAGES/django.po:721:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hr/LC_MESSAGES/django.po:711:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hr/LC_MESSAGES/django.po:778:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/vi/LC_MESSAGES/django.po:674:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/vi/LC_MESSAGES/django.po:737:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/th/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/th/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sq/LC_MESSAGES/django.po:710:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sq/LC_MESSAGES/django.po:777:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/cs/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/cs/LC_MESSAGES/django.po:797:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/lv/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/lv/LC_MESSAGES/django.po:786:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sw/LC_MESSAGES/django.po:671:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sw/LC_MESSAGES/django.po:736:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ga/LC_MESSAGES/django.po:699:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ga/LC_MESSAGES/django.po:770:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_MX/LC_MESSAGES/django.po:676:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_MX/LC_MESSAGES/django.po:742:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/uk/LC_MESSAGES/django.po:737:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/uk/LC_MESSAGES/django.po:806:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/gl/LC_MESSAGES/django.po:681:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/gl/LC_MESSAGES/django.po:746:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/id/LC_MESSAGES/django.po:704:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/id/LC_MESSAGES/django.po:767:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/br/LC_MESSAGES/django.po:693:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/br/LC_MESSAGES/django.po:764:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ro/LC_MESSAGES/django.po:714:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ro/LC_MESSAGES/django.po:781:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ja/LC_MESSAGES/django.po:685:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ja/LC_MESSAGES/django.po:748:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/io/LC_MESSAGES/django.po:681:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/io/LC_MESSAGES/django.po:745:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ta/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ta/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/kn/LC_MESSAGES/django.po:682:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/kn/LC_MESSAGES/django.po:747:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/de/LC_MESSAGES/django.po:702:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/de/LC_MESSAGES/django.po:767:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_AR/LC_MESSAGES/django.po:710:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_AR/LC_MESSAGES/django.po:778:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/bs/LC_MESSAGES/django.po:680:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/bs/LC_MESSAGES/django.po:747:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pt_BR/LC_MESSAGES/django.po:727:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pt_BR/LC_MESSAGES/django.po:791:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:673:msgstr \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_GB/LC_MESSAGES/django.po:737:\"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ka/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ka/LC_MESSAGES/django.po:754:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en/LC_MESSAGES/django.po:856:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en/LC_MESSAGES/django.po:933:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sl/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sl/LC_MESSAGES/django.po:788:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/nn/LC_MESSAGES/django.po:674:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/nn/LC_MESSAGES/django.po:738:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/da/LC_MESSAGES/django.po:703:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/da/LC_MESSAGES/django.po:768:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hu/LC_MESSAGES/django.po:722:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hu/LC_MESSAGES/django.po:788:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/af/LC_MESSAGES/django.po:689:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/af/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/he/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/he/LC_MESSAGES/django.po:761:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/lt/LC_MESSAGES/django.po:722:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/lt/LC_MESSAGES/django.po:791:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es_CO/LC_MESSAGES/django.po:688:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es_CO/LC_MESSAGES/django.po:753:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sk/LC_MESSAGES/django.po:717:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sk/LC_MESSAGES/django.po:784:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/lb/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/lb/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/hsb/LC_MESSAGES/django.po:724:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/hsb/LC_MESSAGES/django.po:793:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/udm/LC_MESSAGES/django.po:662:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/udm/LC_MESSAGES/django.po:721:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ar/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ar/LC_MESSAGES/django.po:806:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/bn/LC_MESSAGES/django.po:674:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/bn/LC_MESSAGES/django.po:735:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/eo/LC_MESSAGES/django.po:694:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/eo/LC_MESSAGES/django.po:758:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ne/LC_MESSAGES/django.po:685:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ne/LC_MESSAGES/django.po:748:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/el/LC_MESSAGES/django.po:705:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/el/LC_MESSAGES/django.po:772:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fr/LC_MESSAGES/django.po:721:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fr/LC_MESSAGES/django.po:788:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/zh_Hant/LC_MESSAGES/django.po:673:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/zh_Hant/LC_MESSAGES/django.po:733:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:682:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:683:msgstr \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:745:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/en_AU/LC_MESSAGES/django.po:747:\"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sv/LC_MESSAGES/django.po:699:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sv/LC_MESSAGES/django.po:764:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/sr_Latn/LC_MESSAGES/django.po:679:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/sr_Latn/LC_MESSAGES/django.po:746:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/pa/LC_MESSAGES/django.po:669:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/pa/LC_MESSAGES/django.po:730:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/dsb/LC_MESSAGES/django.po:713:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/dsb/LC_MESSAGES/django.po:783:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/es/LC_MESSAGES/django.po:713:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/es/LC_MESSAGES/django.po:778:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/te/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/te/LC_MESSAGES/django.po:733:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/km/LC_MESSAGES/django.po:661:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/km/LC_MESSAGES/django.po:720:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/nl/LC_MESSAGES/django.po:719:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/nl/LC_MESSAGES/django.po:782:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/ur/LC_MESSAGES/django.po:675:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/ur/LC_MESSAGES/django.po:739:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/locale/fy/LC_MESSAGES/django.po:672:msgid \"Select a valid choice. %(value)s is not one of the available choices.\"\ndjango/conf/locale/fy/LC_MESSAGES/django.po:734:msgid \"Select a valid choice. That choice is not one of the available choices.\"\ndjango/conf/global_settings.py:37:# Local time zone for this installation. All choices can be found here:\ndjango/conf/global_settings.py:46:# Language code for this installation. All choices can be found here:\ndjango/forms/boundfield.py:235:    widgets that have choices. For example, the following can be used in a\ndjango/forms/templates/django/forms/widgets/select.html:1:<select name=\"{{ widget.name }}\"{% include \"django/forms/widgets/attrs.html\" %}>{% for group_name, group_choices, group_index in widget.optgroups %}{% if group_name %}\ndjango/forms/templates/django/forms/widgets/select.html:2:  <optgroup label=\"{{ group_name }}\">{% endif %}{% for option in group_choices %}\ndjango/forms/widgets.py:555:    def __init__(self, attrs=None, choices=()):\ndjango/forms/widgets.py:557:        # choices can be any iterable, but we may need to render this widget\ndjango/forms/widgets.py:560:        self.choices = list(choices)\ndjango/forms/widgets.py:565:        obj.choices = copy.copy(self.choices)\ndjango/forms/widgets.py:587:        for index, (option_value, option_label) in enumerate(self.choices):\ndjango/forms/widgets.py:595:                choices = option_label\ndjango/forms/widgets.py:599:                choices = [(option_value, option_label)]\ndjango/forms/widgets.py:602:            for subvalue, sublabel in choices:\ndjango/forms/widgets.py:699:        first_choice = next(iter(self.choices), None)\ndjango/forms/widgets.py:708:        choices = (\n",
+        "returncode": 0,
+        "timestamp": 1782928009.0660312,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_hB4nw4fRUjVhH61ZFeOTJmJj",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && grep -RIn \\\"def _get_FIELD_display\\\\|get_%s_display\\\\|display\\\" django/db/models | head -50\"}",
+            "name": "bash"
+          },
+          "id": "call_w3lCYjE33ET8UVBpUHJ9e9vN",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && grep -RIn \"def _get_FIELD_display\\|get_%s_display\\|display\" django/db/models | head -50",
+            "tool_call_id": "call_w3lCYjE33ET8UVBpUHJ9e9vN"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJJJTsJhkVzOQmzExvIGSDmLgXT",
+          "created": 1782928009,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && grep -RIn \\\"def _get_FIELD_display\\\\|get_%s_display\\\\|display\\\" django/db/models | head -50\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_w3lCYjE33ET8UVBpUHJ9e9vN",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 48,
+            "prompt_tokens": 7238,
+            "total_tokens": 7286,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 0
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0056445,
+        "timestamp": 1782928010.5135229
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndjango/db/models/query.py:35:# The maximum number of items to display in a QuerySet.__repr__\ndjango/db/models/fields/__init__.py:258:        # Expect [group_name, [value, display]]\ndjango/db/models/fields/__init__.py:277:                # No groups, choices in the form [value, display]\ndjango/db/models/fields/__init__.py:767:            if not hasattr(cls, 'get_%s_display' % self.name):\ndjango/db/models/fields/__init__.py:770:                    'get_%s_display' % self.name,\ndjango/db/models/fields/__init__.py:771:                    partialmethod(cls._get_FIELD_display, field=self),\ndjango/db/models/base.py:946:    def _get_FIELD_display(self, field):\ndjango/db/models/base.py:1853:                        '%s does not support check constraints.' % connection.display_name,\n</output>",
+      "extra": {
+        "raw_output": "django/db/models/query.py:35:# The maximum number of items to display in a QuerySet.__repr__\ndjango/db/models/fields/__init__.py:258:        # Expect [group_name, [value, display]]\ndjango/db/models/fields/__init__.py:277:                # No groups, choices in the form [value, display]\ndjango/db/models/fields/__init__.py:767:            if not hasattr(cls, 'get_%s_display' % self.name):\ndjango/db/models/fields/__init__.py:770:                    'get_%s_display' % self.name,\ndjango/db/models/fields/__init__.py:771:                    partialmethod(cls._get_FIELD_display, field=self),\ndjango/db/models/base.py:946:    def _get_FIELD_display(self, field):\ndjango/db/models/base.py:1853:                        '%s does not support check constraints.' % connection.display_name,\n",
+        "returncode": 0,
+        "timestamp": 1782928010.757366,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_w3lCYjE33ET8UVBpUHJ9e9vN",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && sed -n '900,980p' django/db/models/base.py && printf '\\\\n---\\\\n' && sed -n '730,790p' django/db/models/fields/__init__.py\"}",
+            "name": "bash"
+          },
+          "id": "call_6GvuttSXIJUwWrkyVZhOLrxi",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && sed -n '900,980p' django/db/models/base.py && printf '\\n---\\n' && sed -n '730,790p' django/db/models/fields/__init__.py",
+            "tool_call_id": "call_6GvuttSXIJUwWrkyVZhOLrxi"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJK54gWsvyUfZ5U1iv4iEp2fk3l",
+          "created": 1782928010,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && sed -n '900,980p' django/db/models/base.py && printf '\\\\n---\\\\n' && sed -n '730,790p' django/db/models/fields/__init__.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_6GvuttSXIJUwWrkyVZhOLrxi",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 62,
+            "prompt_tokens": 7499,
+            "total_tokens": 7561,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 6784
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00132405,
+        "timestamp": 1782928011.826147
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n        \"\"\"\n        filtered = base_qs.filter(pk=pk_val)\n        if not values:\n            # We can end up here when saving a model in inheritance chain where\n            # update_fields doesn't target any field in current model. In that\n            # case we just say the update succeeded. Another case ending up here\n            # is a model with just PK - in that case check that the PK still\n            # exists.\n            return update_fields is not None or filtered.exists()\n        if self._meta.select_on_save and not forced_update:\n            return (\n                filtered.exists() and\n                # It may happen that the object is deleted from the DB right after\n                # this check, causing the subsequent UPDATE to return zero matching\n                # rows. The same result can occur in some rare cases when the\n                # database returns zero despite the UPDATE being executed\n                # successfully (a row is matched and updated). In order to\n                # distinguish these two cases, the object's existence in the\n                # database is again checked for if the UPDATE query returns 0.\n                (filtered._update(values) > 0 or filtered.exists())\n            )\n        return filtered._update(values) > 0\n\n    def _do_insert(self, manager, using, fields, returning_fields, raw):\n        \"\"\"\n        Do an INSERT. If returning_fields is defined then this method should\n        return the newly created data for the model.\n        \"\"\"\n        return manager._insert(\n            [self], fields=fields, returning_fields=returning_fields,\n            using=using, raw=raw,\n        )\n\n    def delete(self, using=None, keep_parents=False):\n        using = using or router.db_for_write(self.__class__, instance=self)\n        assert self.pk is not None, (\n            \"%s object can't be deleted because its %s attribute is set to None.\" %\n            (self._meta.object_name, self._meta.pk.attname)\n        )\n\n        collector = Collector(using=using)\n        collector.collect([self], keep_parents=keep_parents)\n        return collector.delete()\n\n    delete.alters_data = True\n\n    def _get_FIELD_display(self, field):\n        value = getattr(self, field.attname)\n        choices_dict = dict(make_hashable(field.flatchoices))\n        # force_str() to coerce lazy strings.\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n\n    def _get_next_or_previous_by_FIELD(self, field, is_next, **kwargs):\n        if not self.pk:\n            raise ValueError(\"get_next/get_previous cannot be used on unsaved objects.\")\n        op = 'gt' if is_next else 'lt'\n        order = '' if is_next else '-'\n        param = getattr(self, field.attname)\n        q = Q(**{'%s__%s' % (field.name, op): param})\n        q = q | Q(**{field.name: param, 'pk__%s' % op: self.pk})\n        qs = self.__class__._default_manager.using(self._state.db).filter(**kwargs).filter(q).order_by(\n            '%s%s' % (order, field.name), '%spk' % order\n        )\n        try:\n            return qs[0]\n        except IndexError:\n            raise self.DoesNotExist(\"%s matching query does not exist.\" % self.__class__._meta.object_name)\n\n    def _get_next_or_previous_in_order(self, is_next):\n        cachename = \"__%s_order_cache\" % is_next\n        if not hasattr(self, cachename):\n            op = 'gt' if is_next else 'lt'\n            order = '_order' if is_next else '-_order'\n            order_field = self._meta.order_with_respect_to\n            filter_args = order_field.get_filter_kwargs_for_object(self)\n            obj = self.__class__._default_manager.filter(**filter_args).filter(**{\n                '_order__%s' % op: self.__class__._default_manager.values('_order').filter(**{\n                    self._meta.pk.name: self.pk\n                })\n            }).order_by(order)[:1].get()\n            setattr(self, cachename, obj)\n\n---\n\n    @property\n    def db_tablespace(self):\n        return self._db_tablespace or settings.DEFAULT_INDEX_TABLESPACE\n\n    @property\n    def db_returning(self):\n        \"\"\"\n        Private API intended only to be used by Django itself. Currently only\n        the PostgreSQL backend supports returning multiple fields on a model.\n        \"\"\"\n        return False\n\n    def set_attributes_from_name(self, name):\n        self.name = self.name or name\n        self.attname, self.column = self.get_attname_column()\n        self.concrete = self.column is not None\n        if self.verbose_name is None and self.name:\n            self.verbose_name = self.name.replace('_', ' ')\n\n    def contribute_to_class(self, cls, name, private_only=False):\n        \"\"\"\n        Register the field with the model class it belongs to.\n\n        If private_only is True, create a separate instance of this field\n        for every subclass of cls, even if cls is not an abstract model.\n        \"\"\"\n        self.set_attributes_from_name(name)\n        self.model = cls\n        cls._meta.add_field(self, private=private_only)\n        if self.column:\n            # Don't override classmethods with the descriptor. This means that\n            # if you have a classmethod and a field with the same name, then\n            # such fields can't be deferred (we don't have a check for this).\n            if not getattr(cls, self.attname, None):\n                setattr(cls, self.attname, self.descriptor_class(self))\n        if self.choices is not None:\n            if not hasattr(cls, 'get_%s_display' % self.name):\n                setattr(\n                    cls,\n                    'get_%s_display' % self.name,\n                    partialmethod(cls._get_FIELD_display, field=self),\n                )\n\n    def get_filter_kwargs_for_object(self, obj):\n        \"\"\"\n        Return a dict that when passed as kwargs to self.model.filter(), would\n        yield all instances having the same value for this field as obj has.\n        \"\"\"\n        return {self.name: getattr(obj, self.attname)}\n\n    def get_attname(self):\n        return self.name\n\n    def get_attname_column(self):\n        attname = self.get_attname()\n        column = self.db_column or attname\n        return attname, column\n\n    def get_internal_type(self):\n        return self.__class__.__name__\n</output>",
+      "extra": {
+        "raw_output": "        \"\"\"\n        filtered = base_qs.filter(pk=pk_val)\n        if not values:\n            # We can end up here when saving a model in inheritance chain where\n            # update_fields doesn't target any field in current model. In that\n            # case we just say the update succeeded. Another case ending up here\n            # is a model with just PK - in that case check that the PK still\n            # exists.\n            return update_fields is not None or filtered.exists()\n        if self._meta.select_on_save and not forced_update:\n            return (\n                filtered.exists() and\n                # It may happen that the object is deleted from the DB right after\n                # this check, causing the subsequent UPDATE to return zero matching\n                # rows. The same result can occur in some rare cases when the\n                # database returns zero despite the UPDATE being executed\n                # successfully (a row is matched and updated). In order to\n                # distinguish these two cases, the object's existence in the\n                # database is again checked for if the UPDATE query returns 0.\n                (filtered._update(values) > 0 or filtered.exists())\n            )\n        return filtered._update(values) > 0\n\n    def _do_insert(self, manager, using, fields, returning_fields, raw):\n        \"\"\"\n        Do an INSERT. If returning_fields is defined then this method should\n        return the newly created data for the model.\n        \"\"\"\n        return manager._insert(\n            [self], fields=fields, returning_fields=returning_fields,\n            using=using, raw=raw,\n        )\n\n    def delete(self, using=None, keep_parents=False):\n        using = using or router.db_for_write(self.__class__, instance=self)\n        assert self.pk is not None, (\n            \"%s object can't be deleted because its %s attribute is set to None.\" %\n            (self._meta.object_name, self._meta.pk.attname)\n        )\n\n        collector = Collector(using=using)\n        collector.collect([self], keep_parents=keep_parents)\n        return collector.delete()\n\n    delete.alters_data = True\n\n    def _get_FIELD_display(self, field):\n        value = getattr(self, field.attname)\n        choices_dict = dict(make_hashable(field.flatchoices))\n        # force_str() to coerce lazy strings.\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n\n    def _get_next_or_previous_by_FIELD(self, field, is_next, **kwargs):\n        if not self.pk:\n            raise ValueError(\"get_next/get_previous cannot be used on unsaved objects.\")\n        op = 'gt' if is_next else 'lt'\n        order = '' if is_next else '-'\n        param = getattr(self, field.attname)\n        q = Q(**{'%s__%s' % (field.name, op): param})\n        q = q | Q(**{field.name: param, 'pk__%s' % op: self.pk})\n        qs = self.__class__._default_manager.using(self._state.db).filter(**kwargs).filter(q).order_by(\n            '%s%s' % (order, field.name), '%spk' % order\n        )\n        try:\n            return qs[0]\n        except IndexError:\n            raise self.DoesNotExist(\"%s matching query does not exist.\" % self.__class__._meta.object_name)\n\n    def _get_next_or_previous_in_order(self, is_next):\n        cachename = \"__%s_order_cache\" % is_next\n        if not hasattr(self, cachename):\n            op = 'gt' if is_next else 'lt'\n            order = '_order' if is_next else '-_order'\n            order_field = self._meta.order_with_respect_to\n            filter_args = order_field.get_filter_kwargs_for_object(self)\n            obj = self.__class__._default_manager.filter(**filter_args).filter(**{\n                '_order__%s' % op: self.__class__._default_manager.values('_order').filter(**{\n                    self._meta.pk.name: self.pk\n                })\n            }).order_by(order)[:1].get()\n            setattr(self, cachename, obj)\n\n---\n\n    @property\n    def db_tablespace(self):\n        return self._db_tablespace or settings.DEFAULT_INDEX_TABLESPACE\n\n    @property\n    def db_returning(self):\n        \"\"\"\n        Private API intended only to be used by Django itself. Currently only\n        the PostgreSQL backend supports returning multiple fields on a model.\n        \"\"\"\n        return False\n\n    def set_attributes_from_name(self, name):\n        self.name = self.name or name\n        self.attname, self.column = self.get_attname_column()\n        self.concrete = self.column is not None\n        if self.verbose_name is None and self.name:\n            self.verbose_name = self.name.replace('_', ' ')\n\n    def contribute_to_class(self, cls, name, private_only=False):\n        \"\"\"\n        Register the field with the model class it belongs to.\n\n        If private_only is True, create a separate instance of this field\n        for every subclass of cls, even if cls is not an abstract model.\n        \"\"\"\n        self.set_attributes_from_name(name)\n        self.model = cls\n        cls._meta.add_field(self, private=private_only)\n        if self.column:\n            # Don't override classmethods with the descriptor. This means that\n            # if you have a classmethod and a field with the same name, then\n            # such fields can't be deferred (we don't have a check for this).\n            if not getattr(cls, self.attname, None):\n                setattr(cls, self.attname, self.descriptor_class(self))\n        if self.choices is not None:\n            if not hasattr(cls, 'get_%s_display' % self.name):\n                setattr(\n                    cls,\n                    'get_%s_display' % self.name,\n                    partialmethod(cls._get_FIELD_display, field=self),\n                )\n\n    def get_filter_kwargs_for_object(self, obj):\n        \"\"\"\n        Return a dict that when passed as kwargs to self.model.filter(), would\n        yield all instances having the same value for this field as obj has.\n        \"\"\"\n        return {self.name: getattr(obj, self.attname)}\n\n    def get_attname(self):\n        return self.name\n\n    def get_attname_column(self):\n        attname = self.get_attname()\n        column = self.db_column or attname\n        return attname, column\n\n    def get_internal_type(self):\n        return self.__class__.__name__\n",
+        "returncode": 0,
+        "timestamp": 1782928012.105552,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_6GvuttSXIJUwWrkyVZhOLrxi",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && grep -RIn \\\"Inherited choices\\\\|get_foo_display\\\\|abstract = True\\\" tests django/tests | head -50\"}",
+            "name": "bash"
+          },
+          "id": "call_YVo5n2GVt4DEADuQfXRPemq8",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && grep -RIn \"Inherited choices\\|get_foo_display\\|abstract = True\" tests django/tests | head -50",
+            "tool_call_id": "call_YVo5n2GVt4DEADuQfXRPemq8"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJMQFJPPbUvlGMFobqs9DXIB7WL",
+          "created": 1782928012,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && grep -RIn \\\"Inherited choices\\\\|get_foo_display\\\\|abstract = True\\\" tests django/tests | head -50\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_YVo5n2GVt4DEADuQfXRPemq8",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 47,
+            "prompt_tokens": 8941,
+            "total_tokens": 8988,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 7296
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0019924499999999998,
+        "timestamp": 1782928013.813186
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ntests/model_inheritance/test_abstract_inheritance.py:19:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:25:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:40:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:46:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:50:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:56:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:73:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:102:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:108:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:124:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:145:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:165:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:183:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:203:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:219:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:256:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:263:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:286:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:303:                abstract = True\ntests/model_inheritance/tests.py:170:                abstract = True\ntests/model_inheritance/tests.py:478:                abstract = True\ntests/model_inheritance/models.py:26:        abstract = True\ntests/model_inheritance/models.py:62:        abstract = True\ntests/model_inheritance/models.py:99:        abstract = True\ntests/model_inheritance/models.py:156:        abstract = True\ntests/invalid_models_tests/test_relative_fields.py:289:                abstract = True\ntests/invalid_models_tests/test_relative_fields.py:311:                abstract = True\ntests/view_tests/models.py:28:        abstract = True\ntests/model_fields/test_manytomanyfield.py:22:                abstract = True\ntests/model_fields/test_manytomanyfield.py:38:                abstract = True\ntests/model_fields/test_foreignkey.py:65:                abstract = True\ntests/model_fields/test_foreignkey.py:81:                abstract = True\ntests/model_fields/models.py:284:            abstract = True\ntests/gis_tests/geogapp/models.py:8:        abstract = True\ntests/gis_tests/geoapp/models.py:10:        abstract = True\ntests/gis_tests/relatedapp/models.py:6:        abstract = True\ntests/gis_tests/distapp/models.py:10:        abstract = True\ntests/gis_tests/layermap/models.py:8:        abstract = True\ntests/gis_tests/geo3d/models.py:8:        abstract = True\ntests/gis_tests/geo3d/models.py:46:        abstract = True\ntests/managers_regress/tests.py:172:                abstract = True\ntests/managers_regress/tests.py:209:                abstract = True\ntests/managers_regress/tests.py:246:                abstract = True\ntests/managers_regress/tests.py:281:                abstract = True\ntests/managers_regress/models.py:31:        abstract = True\ntests/managers_regress/models.py:43:        abstract = True\ntests/managers_regress/models.py:54:        abstract = True\ntests/admin_registration/models.py:18:        abstract = True\ntests/model_meta/models.py:47:        abstract = True\ntests/bulk_create/models.py:43:        abstract = True\n</output>",
+      "extra": {
+        "raw_output": "tests/model_inheritance/test_abstract_inheritance.py:19:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:25:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:40:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:46:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:50:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:56:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:73:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:102:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:108:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:124:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:145:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:165:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:183:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:203:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:219:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:256:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:263:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:286:                abstract = True\ntests/model_inheritance/test_abstract_inheritance.py:303:                abstract = True\ntests/model_inheritance/tests.py:170:                abstract = True\ntests/model_inheritance/tests.py:478:                abstract = True\ntests/model_inheritance/models.py:26:        abstract = True\ntests/model_inheritance/models.py:62:        abstract = True\ntests/model_inheritance/models.py:99:        abstract = True\ntests/model_inheritance/models.py:156:        abstract = True\ntests/invalid_models_tests/test_relative_fields.py:289:                abstract = True\ntests/invalid_models_tests/test_relative_fields.py:311:                abstract = True\ntests/view_tests/models.py:28:        abstract = True\ntests/model_fields/test_manytomanyfield.py:22:                abstract = True\ntests/model_fields/test_manytomanyfield.py:38:                abstract = True\ntests/model_fields/test_foreignkey.py:65:                abstract = True\ntests/model_fields/test_foreignkey.py:81:                abstract = True\ntests/model_fields/models.py:284:            abstract = True\ntests/gis_tests/geogapp/models.py:8:        abstract = True\ntests/gis_tests/geoapp/models.py:10:        abstract = True\ntests/gis_tests/relatedapp/models.py:6:        abstract = True\ntests/gis_tests/distapp/models.py:10:        abstract = True\ntests/gis_tests/layermap/models.py:8:        abstract = True\ntests/gis_tests/geo3d/models.py:8:        abstract = True\ntests/gis_tests/geo3d/models.py:46:        abstract = True\ntests/managers_regress/tests.py:172:                abstract = True\ntests/managers_regress/tests.py:209:                abstract = True\ntests/managers_regress/tests.py:246:                abstract = True\ntests/managers_regress/tests.py:281:                abstract = True\ntests/managers_regress/models.py:31:        abstract = True\ntests/managers_regress/models.py:43:        abstract = True\ntests/managers_regress/models.py:54:        abstract = True\ntests/admin_registration/models.py:18:        abstract = True\ntests/model_meta/models.py:47:        abstract = True\ntests/bulk_create/models.py:43:        abstract = True\n",
+        "returncode": 0,
+        "timestamp": 1782928014.283176,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_YVo5n2GVt4DEADuQfXRPemq8",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && sed -n '1,220p' tests/model_inheritance/tests.py\"}",
+            "name": "bash"
+          },
+          "id": "call_ownCHFHlGJC9SYy8gUHBH8pB",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && sed -n '1,220p' tests/model_inheritance/tests.py",
+            "tool_call_id": "call_ownCHFHlGJC9SYy8gUHBH8pB"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJOlUJbN4KRGxszjj9DNShm3Vx5",
+          "created": 1782928014,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && sed -n '1,220p' tests/model_inheritance/tests.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_ownCHFHlGJC9SYy8gUHBH8pB",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 36,
+            "prompt_tokens": 9830,
+            "total_tokens": 9866,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 8832
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0015729000000000001,
+        "timestamp": 1782928015.044514
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\nfrom operator import attrgetter\n\nfrom django.core.exceptions import FieldError, ValidationError\nfrom django.db import connection, models\nfrom django.test import SimpleTestCase, TestCase\nfrom django.test.utils import CaptureQueriesContext, isolate_apps\n\nfrom .models import (\n    Base, Chef, CommonInfo, GrandChild, GrandParent, ItalianRestaurant,\n    MixinModel, ParkingLot, Place, Post, Restaurant, Student, SubBase,\n    Supplier, Title, Worker,\n)\n\n\nclass ModelInheritanceTests(TestCase):\n    def test_abstract(self):\n        # The Student and Worker models both have 'name' and 'age' fields on\n        # them and inherit the __str__() method, just as with normal Python\n        # subclassing. This is useful if you want to factor out common\n        # information for programming purposes, but still completely\n        # independent separate models at the database level.\n        w1 = Worker.objects.create(name=\"Fred\", age=35, job=\"Quarry worker\")\n        Worker.objects.create(name=\"Barney\", age=34, job=\"Quarry worker\")\n\n        s = Student.objects.create(name=\"Pebbles\", age=5, school_class=\"1B\")\n\n        self.assertEqual(str(w1), \"Worker Fred\")\n        self.assertEqual(str(s), \"Student Pebbles\")\n\n        # The children inherit the Meta class of their parents (if they don't\n        # specify their own).\n        self.assertSequenceEqual(\n            Worker.objects.values(\"name\"), [\n                {\"name\": \"Barney\"},\n                {\"name\": \"Fred\"},\n            ],\n        )\n\n        # Since Student does not subclass CommonInfo's Meta, it has the effect\n        # of completely overriding it. So ordering by name doesn't take place\n        # for Students.\n        self.assertEqual(Student._meta.ordering, [])\n\n        # However, the CommonInfo class cannot be used as a normal model (it\n        # doesn't exist as a model).\n        with self.assertRaisesMessage(AttributeError, \"'CommonInfo' has no attribute 'objects'\"):\n            CommonInfo.objects.all()\n\n    def test_reverse_relation_for_different_hierarchy_tree(self):\n        # Even though p.supplier for a Place 'p' (a parent of a Supplier), a\n        # Restaurant object cannot access that reverse relation, since it's not\n        # part of the Place-Supplier Hierarchy.\n        self.assertQuerysetEqual(Place.objects.filter(supplier__name=\"foo\"), [])\n        msg = (\n            \"Cannot resolve keyword 'supplier' into field. Choices are: \"\n            \"address, chef, chef_id, id, italianrestaurant, lot, name, \"\n            \"place_ptr, place_ptr_id, provider, rating, serves_hot_dogs, serves_pizza\"\n        )\n        with self.assertRaisesMessage(FieldError, msg):\n            Restaurant.objects.filter(supplier__name=\"foo\")\n\n    def test_model_with_distinct_accessors(self):\n        # The Post model has distinct accessors for the Comment and Link models.\n        post = Post.objects.create(title=\"Lorem Ipsum\")\n        post.attached_comment_set.create(content=\"Save $ on V1agr@\", is_spam=True)\n        post.attached_link_set.create(\n            content=\"The Web framework for perfections with deadlines.\",\n            url=\"http://www.djangoproject.com/\"\n        )\n\n        # The Post model doesn't have an attribute called\n        # 'attached_%(class)s_set'.\n        msg = \"'Post' object has no attribute 'attached_%(class)s_set'\"\n        with self.assertRaisesMessage(AttributeError, msg):\n            getattr(post, \"attached_%(class)s_set\")\n\n    def test_model_with_distinct_related_query_name(self):\n        self.assertQuerysetEqual(Post.objects.filter(attached_model_inheritance_comments__is_spam=True), [])\n\n        # The Post model doesn't have a related query accessor based on\n        # related_name (attached_comment_set).\n        msg = \"Cannot resolve keyword 'attached_comment_set' into field.\"\n        with self.assertRaisesMessage(FieldError, msg):\n            Post.objects.filter(attached_comment_set__is_spam=True)\n\n    def test_meta_fields_and_ordering(self):\n        # Make sure Restaurant and ItalianRestaurant have the right fields in\n        # the right order.\n        self.assertEqual(\n            [f.name for f in Restaurant._meta.fields],\n            [\"id\", \"name\", \"address\", \"place_ptr\", \"rating\", \"serves_hot_dogs\",\n             \"serves_pizza\", \"chef\"]\n        )\n        self.assertEqual(\n            [f.name for f in ItalianRestaurant._meta.fields],\n            [\"id\", \"name\", \"address\", \"place_ptr\", \"rating\", \"serves_hot_dogs\",\n             \"serves_pizza\", \"chef\", \"restaurant_ptr\", \"serves_gnocchi\"],\n        )\n        self.assertEqual(Restaurant._meta.ordering, [\"-rating\"])\n\n    def test_custompk_m2m(self):\n        b = Base.objects.create()\n        b.titles.add(Title.objects.create(title=\"foof\"))\n        s = SubBase.objects.create(sub_id=b.id)\n        b = Base.objects.get(pk=s.id)\n        self.assertNotEqual(b.pk, s.pk)\n        # Low-level test for related_val\n        self.assertEqual(s.titles.related_val, (s.id,))\n        # Higher level test for correct query values (title foof not\n        # accidentally found).\n        self.assertQuerysetEqual(s.titles.all(), [])\n\n    def test_update_parent_filtering(self):\n        \"\"\"\n        Updating a field of a model subclass doesn't issue an UPDATE\n        query constrained by an inner query (#10399).\n        \"\"\"\n        supplier = Supplier.objects.create(\n            name='Central market',\n            address='610 some street',\n        )\n        # Capture the expected query in a database agnostic way\n        with CaptureQueriesContext(connection) as captured_queries:\n            Place.objects.filter(pk=supplier.pk).update(name=supplier.name)\n        expected_sql = captured_queries[0]['sql']\n        # Capture the queries executed when a subclassed model instance is saved.\n        with CaptureQueriesContext(connection) as captured_queries:\n            supplier.save(update_fields=('name',))\n        for query in captured_queries:\n            sql = query['sql']\n            if 'UPDATE' in sql:\n                self.assertEqual(expected_sql, sql)\n\n    def test_create_child_no_update(self):\n        \"\"\"Creating a child with non-abstract parents only issues INSERTs.\"\"\"\n        def a():\n            GrandChild.objects.create(\n                email='grand_parent@example.com',\n                first_name='grand',\n                last_name='parent',\n            )\n\n        def b():\n            GrandChild().save()\n        for i, test in enumerate([a, b]):\n            with self.subTest(i=i), self.assertNumQueries(4), CaptureQueriesContext(connection) as queries:\n                test()\n                for query in queries:\n                    sql = query['sql']\n                    self.assertIn('INSERT INTO', sql, sql)\n\n    def test_eq(self):\n        # Equality doesn't transfer in multitable inheritance.\n        self.assertNotEqual(Place(id=1), Restaurant(id=1))\n        self.assertNotEqual(Restaurant(id=1), Place(id=1))\n\n    def test_mixin_init(self):\n        m = MixinModel()\n        self.assertEqual(m.other_attr, 1)\n\n    @isolate_apps('model_inheritance')\n    def test_abstract_parent_link(self):\n        class A(models.Model):\n            pass\n\n        class B(A):\n            a = models.OneToOneField('A', parent_link=True, on_delete=models.CASCADE)\n\n            class Meta:\n                abstract = True\n\n        class C(B):\n            pass\n\n        self.assertIs(C._meta.parents[A], C._meta.get_field('a'))\n\n    @isolate_apps('model_inheritance')\n    def test_init_subclass(self):\n        saved_kwargs = {}\n\n        class A(models.Model):\n            def __init_subclass__(cls, **kwargs):\n                super().__init_subclass__()\n                saved_kwargs.update(kwargs)\n\n        kwargs = {'x': 1, 'y': 2, 'z': 3}\n\n        class B(A, **kwargs):\n            pass\n\n        self.assertEqual(saved_kwargs, kwargs)\n\n    @isolate_apps('model_inheritance')\n    def test_set_name(self):\n        class ClassAttr:\n            called = None\n\n            def __set_name__(self_, owner, name):\n                self.assertIsNone(self_.called)\n                self_.called = (owner, name)\n\n        class A(models.Model):\n            attr = ClassAttr()\n\n        self.assertEqual(A.attr.called, (A, 'attr'))\n\n\nclass ModelInheritanceDataTests(TestCase):\n    @classmethod\n    def setUpTestData(cls):\n        cls.restaurant = Restaurant.objects.create(\n            name=\"Demon Dogs\",\n            address=\"944 W. Fullerton\",\n            serves_hot_dogs=True,\n            serves_pizza=False,\n            rating=2,\n        )\n\n        chef = Chef.objects.create(name=\"Albert\")\n        cls.italian_restaurant = ItalianRestaurant.objects.create(\n</output>",
+      "extra": {
+        "raw_output": "from operator import attrgetter\n\nfrom django.core.exceptions import FieldError, ValidationError\nfrom django.db import connection, models\nfrom django.test import SimpleTestCase, TestCase\nfrom django.test.utils import CaptureQueriesContext, isolate_apps\n\nfrom .models import (\n    Base, Chef, CommonInfo, GrandChild, GrandParent, ItalianRestaurant,\n    MixinModel, ParkingLot, Place, Post, Restaurant, Student, SubBase,\n    Supplier, Title, Worker,\n)\n\n\nclass ModelInheritanceTests(TestCase):\n    def test_abstract(self):\n        # The Student and Worker models both have 'name' and 'age' fields on\n        # them and inherit the __str__() method, just as with normal Python\n        # subclassing. This is useful if you want to factor out common\n        # information for programming purposes, but still completely\n        # independent separate models at the database level.\n        w1 = Worker.objects.create(name=\"Fred\", age=35, job=\"Quarry worker\")\n        Worker.objects.create(name=\"Barney\", age=34, job=\"Quarry worker\")\n\n        s = Student.objects.create(name=\"Pebbles\", age=5, school_class=\"1B\")\n\n        self.assertEqual(str(w1), \"Worker Fred\")\n        self.assertEqual(str(s), \"Student Pebbles\")\n\n        # The children inherit the Meta class of their parents (if they don't\n        # specify their own).\n        self.assertSequenceEqual(\n            Worker.objects.values(\"name\"), [\n                {\"name\": \"Barney\"},\n                {\"name\": \"Fred\"},\n            ],\n        )\n\n        # Since Student does not subclass CommonInfo's Meta, it has the effect\n        # of completely overriding it. So ordering by name doesn't take place\n        # for Students.\n        self.assertEqual(Student._meta.ordering, [])\n\n        # However, the CommonInfo class cannot be used as a normal model (it\n        # doesn't exist as a model).\n        with self.assertRaisesMessage(AttributeError, \"'CommonInfo' has no attribute 'objects'\"):\n            CommonInfo.objects.all()\n\n    def test_reverse_relation_for_different_hierarchy_tree(self):\n        # Even though p.supplier for a Place 'p' (a parent of a Supplier), a\n        # Restaurant object cannot access that reverse relation, since it's not\n        # part of the Place-Supplier Hierarchy.\n        self.assertQuerysetEqual(Place.objects.filter(supplier__name=\"foo\"), [])\n        msg = (\n            \"Cannot resolve keyword 'supplier' into field. Choices are: \"\n            \"address, chef, chef_id, id, italianrestaurant, lot, name, \"\n            \"place_ptr, place_ptr_id, provider, rating, serves_hot_dogs, serves_pizza\"\n        )\n        with self.assertRaisesMessage(FieldError, msg):\n            Restaurant.objects.filter(supplier__name=\"foo\")\n\n    def test_model_with_distinct_accessors(self):\n        # The Post model has distinct accessors for the Comment and Link models.\n        post = Post.objects.create(title=\"Lorem Ipsum\")\n        post.attached_comment_set.create(content=\"Save $ on V1agr@\", is_spam=True)\n        post.attached_link_set.create(\n            content=\"The Web framework for perfections with deadlines.\",\n            url=\"http://www.djangoproject.com/\"\n        )\n\n        # The Post model doesn't have an attribute called\n        # 'attached_%(class)s_set'.\n        msg = \"'Post' object has no attribute 'attached_%(class)s_set'\"\n        with self.assertRaisesMessage(AttributeError, msg):\n            getattr(post, \"attached_%(class)s_set\")\n\n    def test_model_with_distinct_related_query_name(self):\n        self.assertQuerysetEqual(Post.objects.filter(attached_model_inheritance_comments__is_spam=True), [])\n\n        # The Post model doesn't have a related query accessor based on\n        # related_name (attached_comment_set).\n        msg = \"Cannot resolve keyword 'attached_comment_set' into field.\"\n        with self.assertRaisesMessage(FieldError, msg):\n            Post.objects.filter(attached_comment_set__is_spam=True)\n\n    def test_meta_fields_and_ordering(self):\n        # Make sure Restaurant and ItalianRestaurant have the right fields in\n        # the right order.\n        self.assertEqual(\n            [f.name for f in Restaurant._meta.fields],\n            [\"id\", \"name\", \"address\", \"place_ptr\", \"rating\", \"serves_hot_dogs\",\n             \"serves_pizza\", \"chef\"]\n        )\n        self.assertEqual(\n            [f.name for f in ItalianRestaurant._meta.fields],\n            [\"id\", \"name\", \"address\", \"place_ptr\", \"rating\", \"serves_hot_dogs\",\n             \"serves_pizza\", \"chef\", \"restaurant_ptr\", \"serves_gnocchi\"],\n        )\n        self.assertEqual(Restaurant._meta.ordering, [\"-rating\"])\n\n    def test_custompk_m2m(self):\n        b = Base.objects.create()\n        b.titles.add(Title.objects.create(title=\"foof\"))\n        s = SubBase.objects.create(sub_id=b.id)\n        b = Base.objects.get(pk=s.id)\n        self.assertNotEqual(b.pk, s.pk)\n        # Low-level test for related_val\n        self.assertEqual(s.titles.related_val, (s.id,))\n        # Higher level test for correct query values (title foof not\n        # accidentally found).\n        self.assertQuerysetEqual(s.titles.all(), [])\n\n    def test_update_parent_filtering(self):\n        \"\"\"\n        Updating a field of a model subclass doesn't issue an UPDATE\n        query constrained by an inner query (#10399).\n        \"\"\"\n        supplier = Supplier.objects.create(\n            name='Central market',\n            address='610 some street',\n        )\n        # Capture the expected query in a database agnostic way\n        with CaptureQueriesContext(connection) as captured_queries:\n            Place.objects.filter(pk=supplier.pk).update(name=supplier.name)\n        expected_sql = captured_queries[0]['sql']\n        # Capture the queries executed when a subclassed model instance is saved.\n        with CaptureQueriesContext(connection) as captured_queries:\n            supplier.save(update_fields=('name',))\n        for query in captured_queries:\n            sql = query['sql']\n            if 'UPDATE' in sql:\n                self.assertEqual(expected_sql, sql)\n\n    def test_create_child_no_update(self):\n        \"\"\"Creating a child with non-abstract parents only issues INSERTs.\"\"\"\n        def a():\n            GrandChild.objects.create(\n                email='grand_parent@example.com',\n                first_name='grand',\n                last_name='parent',\n            )\n\n        def b():\n            GrandChild().save()\n        for i, test in enumerate([a, b]):\n            with self.subTest(i=i), self.assertNumQueries(4), CaptureQueriesContext(connection) as queries:\n                test()\n                for query in queries:\n                    sql = query['sql']\n                    self.assertIn('INSERT INTO', sql, sql)\n\n    def test_eq(self):\n        # Equality doesn't transfer in multitable inheritance.\n        self.assertNotEqual(Place(id=1), Restaurant(id=1))\n        self.assertNotEqual(Restaurant(id=1), Place(id=1))\n\n    def test_mixin_init(self):\n        m = MixinModel()\n        self.assertEqual(m.other_attr, 1)\n\n    @isolate_apps('model_inheritance')\n    def test_abstract_parent_link(self):\n        class A(models.Model):\n            pass\n\n        class B(A):\n            a = models.OneToOneField('A', parent_link=True, on_delete=models.CASCADE)\n\n            class Meta:\n                abstract = True\n\n        class C(B):\n            pass\n\n        self.assertIs(C._meta.parents[A], C._meta.get_field('a'))\n\n    @isolate_apps('model_inheritance')\n    def test_init_subclass(self):\n        saved_kwargs = {}\n\n        class A(models.Model):\n            def __init_subclass__(cls, **kwargs):\n                super().__init_subclass__()\n                saved_kwargs.update(kwargs)\n\n        kwargs = {'x': 1, 'y': 2, 'z': 3}\n\n        class B(A, **kwargs):\n            pass\n\n        self.assertEqual(saved_kwargs, kwargs)\n\n    @isolate_apps('model_inheritance')\n    def test_set_name(self):\n        class ClassAttr:\n            called = None\n\n            def __set_name__(self_, owner, name):\n                self.assertIsNone(self_.called)\n                self_.called = (owner, name)\n\n        class A(models.Model):\n            attr = ClassAttr()\n\n        self.assertEqual(A.attr.called, (A, 'attr'))\n\n\nclass ModelInheritanceDataTests(TestCase):\n    @classmethod\n    def setUpTestData(cls):\n        cls.restaurant = Restaurant.objects.create(\n            name=\"Demon Dogs\",\n            address=\"944 W. Fullerton\",\n            serves_hot_dogs=True,\n            serves_pizza=False,\n            rating=2,\n        )\n\n        chef = Chef.objects.create(name=\"Albert\")\n        cls.italian_restaurant = ItalianRestaurant.objects.create(\n",
+        "returncode": 0,
+        "timestamp": 1782928015.3843782,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_ownCHFHlGJC9SYy8gUHBH8pB",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np = Path('tests/model_inheritance/tests.py')\\ntext = p.read_text()\\ninsert = '''\\\\n    @isolate_apps('model_inheritance')\\\\n    def test_get_field_display_with_inherited_choices(self):\\\\n        class A(models.Model):\\\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\")]\\\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\\\n\\\\n            class Meta:\\\\n                abstract = True\\\\n\\\\n        class B(A):\\\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\"), (\\\"C\\\", \\\"output3\\\")]\\\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\\\n\\\\n        self.assertEqual(B(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\\\n        self.assertEqual(B(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\\\n        self.assertEqual(B(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\\\n'''\\nmarker = \\\"    @isolate_apps('model_inheritance')\\\\n    def test_set_name(self):\\\\n\\\"\\ntext = text.replace(marker, insert + marker)\\np.write_text(text)\\nPY\\npython - <<'PY'\\nfrom pathlib import Path\\np = Path('django/db/models/base.py')\\ntext = p.read_text()\\nold = '''    def _get_FIELD_display(self, field):\\\\n        value = getattr(self, field.attname)\\\\n        choices_dict = dict(make_hashable(field.flatchoices))\\\\n        # force_str() to coerce lazy strings.\\\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\\\n'''\\nnew = '''    def _get_FIELD_display(self, field):\\\\n        value = getattr(self, field.attname)\\\\n        choices_dict = dict(make_hashable(field.flatchoices))\\\\n        # Use the field's current choices if available on the model class. This\\\\n        # ensures inherited fields pick up overridden choices on subclasses.\\\\n        if field.model is not self.__class__:\\\\n            field = self.__class__._meta.get_field(field.name)\\\\n            choices_dict = dict(make_hashable(field.flatchoices))\\\\n        # force_str() to coerce lazy strings.\\\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\\\n'''\\nif old not in text:\\n    raise SystemExit('old block not found')\\ntext = text.replace(old, new)\\np.write_text(text)\\nPY\\npython -m pytest tests/model_inheritance/tests.py -q -k inherited_choices || true\"}",
+            "name": "bash"
+          },
+          "id": "call_fKc0m0zUXkaFc81wexXo1l1P",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'PY'\nfrom pathlib import Path\np = Path('tests/model_inheritance/tests.py')\ntext = p.read_text()\ninsert = '''\\n    @isolate_apps('model_inheritance')\\n    def test_get_field_display_with_inherited_choices(self):\\n        class A(models.Model):\\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\n\\n            class Meta:\\n                abstract = True\\n\\n        class B(A):\\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\n\\n        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\\n        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\\n        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\\n'''\nmarker = \"    @isolate_apps('model_inheritance')\\n    def test_set_name(self):\\n\"\ntext = text.replace(marker, insert + marker)\np.write_text(text)\nPY\npython - <<'PY'\nfrom pathlib import Path\np = Path('django/db/models/base.py')\ntext = p.read_text()\nold = '''    def _get_FIELD_display(self, field):\\n        value = getattr(self, field.attname)\\n        choices_dict = dict(make_hashable(field.flatchoices))\\n        # force_str() to coerce lazy strings.\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\n'''\nnew = '''    def _get_FIELD_display(self, field):\\n        value = getattr(self, field.attname)\\n        choices_dict = dict(make_hashable(field.flatchoices))\\n        # Use the field's current choices if available on the model class. This\\n        # ensures inherited fields pick up overridden choices on subclasses.\\n        if field.model is not self.__class__:\\n            field = self.__class__._meta.get_field(field.name)\\n            choices_dict = dict(make_hashable(field.flatchoices))\\n        # force_str() to coerce lazy strings.\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\n'''\nif old not in text:\n    raise SystemExit('old block not found')\ntext = text.replace(old, new)\np.write_text(text)\nPY\npython -m pytest tests/model_inheritance/tests.py -q -k inherited_choices || true",
+            "tool_call_id": "call_fKc0m0zUXkaFc81wexXo1l1P"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJP4lRjDqZYnXKWwGmum4KQdXYc",
+          "created": 1782928015,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np = Path('tests/model_inheritance/tests.py')\\ntext = p.read_text()\\ninsert = '''\\\\n    @isolate_apps('model_inheritance')\\\\n    def test_get_field_display_with_inherited_choices(self):\\\\n        class A(models.Model):\\\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\")]\\\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\\\n\\\\n            class Meta:\\\\n                abstract = True\\\\n\\\\n        class B(A):\\\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\"), (\\\"C\\\", \\\"output3\\\")]\\\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\\\n\\\\n        self.assertEqual(B(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\\\n        self.assertEqual(B(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\\\n        self.assertEqual(B(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\\\n'''\\nmarker = \\\"    @isolate_apps('model_inheritance')\\\\n    def test_set_name(self):\\\\n\\\"\\ntext = text.replace(marker, insert + marker)\\np.write_text(text)\\nPY\\npython - <<'PY'\\nfrom pathlib import Path\\np = Path('django/db/models/base.py')\\ntext = p.read_text()\\nold = '''    def _get_FIELD_display(self, field):\\\\n        value = getattr(self, field.attname)\\\\n        choices_dict = dict(make_hashable(field.flatchoices))\\\\n        # force_str() to coerce lazy strings.\\\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\\\n'''\\nnew = '''    def _get_FIELD_display(self, field):\\\\n        value = getattr(self, field.attname)\\\\n        choices_dict = dict(make_hashable(field.flatchoices))\\\\n        # Use the field's current choices if available on the model class. This\\\\n        # ensures inherited fields pick up overridden choices on subclasses.\\\\n        if field.model is not self.__class__:\\\\n            field = self.__class__._meta.get_field(field.name)\\\\n            choices_dict = dict(make_hashable(field.flatchoices))\\\\n        # force_str() to coerce lazy strings.\\\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\\\n'''\\nif old not in text:\\n    raise SystemExit('old block not found')\\ntext = text.replace(old, new)\\np.write_text(text)\\nPY\\npython -m pytest tests/model_inheritance/tests.py -q -k inherited_choices || true\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_fKc0m0zUXkaFc81wexXo1l1P",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 652,
+            "prompt_tokens": 11742,
+            "total_tokens": 12394,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 9344
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0054333,
+        "timestamp": 1782928018.861773
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n/opt/miniconda3/bin/python: No module named pytest\n</output>",
+      "extra": {
+        "raw_output": "/opt/miniconda3/bin/python: No module named pytest\n",
+        "returncode": 0,
+        "timestamp": 1782928019.560949,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_fKc0m0zUXkaFc81wexXo1l1P",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && python -m django test tests.model_inheritance.tests.ModelInheritanceTests.test_get_field_display_with_inherited_choices -v 2\"}",
+            "name": "bash"
+          },
+          "id": "call_9XiaRBaSvp9KDrx4mkpplxGd",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python -m django test tests.model_inheritance.tests.ModelInheritanceTests.test_get_field_display_with_inherited_choices -v 2",
+            "tool_call_id": "call_9XiaRBaSvp9KDrx4mkpplxGd"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJV76pzup508nWZcrGLxxwH6JGr",
+          "created": 1782928021,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && python -m django test tests.model_inheritance.tests.ModelInheritanceTests.test_get_field_display_with_inherited_choices -v 2\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_9XiaRBaSvp9KDrx4mkpplxGd",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 46,
+            "prompt_tokens": 12433,
+            "total_tokens": 12479,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 11904
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00149655,
+        "timestamp": 1782928022.5153248
+      }
+    },
+    {
+      "content": "<returncode>1</returncode>\n<output>\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/testbed/django/__main__.py\", line 6, in <module>\n    from django.core import management\n  File \"/testbed/django/core/management/__init__.py\", line 14, in <module>\n    from django.core.management.base import (\n  File \"/testbed/django/core/management/base.py\", line 11, in <module>\n    from django.core import checks\n  File \"/testbed/django/core/checks/__init__.py\", line 9, in <module>\n    import django.core.checks.database  # NOQA isort:skip\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/testbed/django/core/checks/database.py\", line 1, in <module>\n    from django.db import connections\n  File \"/testbed/django/db/__init__.py\", line 2, in <module>\n    from django.db.utils import (\n  File \"/testbed/django/db/utils.py\", line 5, in <module>\n    from asgiref.local import Local\nModuleNotFoundError: No module named 'asgiref'\n</output>",
+      "extra": {
+        "raw_output": "Traceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/testbed/django/__main__.py\", line 6, in <module>\n    from django.core import management\n  File \"/testbed/django/core/management/__init__.py\", line 14, in <module>\n    from django.core.management.base import (\n  File \"/testbed/django/core/management/base.py\", line 11, in <module>\n    from django.core import checks\n  File \"/testbed/django/core/checks/__init__.py\", line 9, in <module>\n    import django.core.checks.database  # NOQA isort:skip\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/testbed/django/core/checks/database.py\", line 1, in <module>\n    from django.db import connections\n  File \"/testbed/django/db/__init__.py\", line 2, in <module>\n    from django.db.utils import (\n  File \"/testbed/django/db/utils.py\", line 5, in <module>\n    from asgiref.local import Local\nModuleNotFoundError: No module named 'asgiref'\n",
+        "returncode": 1,
+        "timestamp": 1782928024.2565498,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_9XiaRBaSvp9KDrx4mkpplxGd",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_inheritance/tests.py > patch.txt && sed -n '1,220p' patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_ni6NyrizkX5vpEcXjxZyUv8a",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git diff -- django/db/models/base.py tests/model_inheritance/tests.py > patch.txt && sed -n '1,220p' patch.txt",
+            "tool_call_id": "call_ni6NyrizkX5vpEcXjxZyUv8a"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJYeeEbCsvACgryDyRnMjerCb4C",
+          "created": 1782928024,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_inheritance/tests.py > patch.txt && sed -n '1,220p' patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_ni6NyrizkX5vpEcXjxZyUv8a",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 50,
+            "prompt_tokens": 12779,
+            "total_tokens": 12829,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 12416
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00142845,
+        "timestamp": 1782928025.176888
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndiff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..2b6626a143 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):\n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n         choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available on the model class. This\n+        # ensures inherited fields pick up overridden choices on subclasses.\n+        if field.model is not self.__class__:\n+            field = self.__class__._meta.get_field(field.name)\n+            choices_dict = dict(make_hashable(field.flatchoices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py\nindex 5eef0f5bfa..da66bf582c 100644\n--- a/tests/model_inheritance/tests.py\n+++ b/tests/model_inheritance/tests.py\n@@ -190,6 +190,23 @@ class ModelInheritanceTests(TestCase):\n \n         self.assertEqual(saved_kwargs, kwargs)\n \n+\n+    @isolate_apps('model_inheritance')\n+    def test_get_field_display_with_inherited_choices(self):\n+        class A(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class B(A):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n     @isolate_apps('model_inheritance')\n     def test_set_name(self):\n         class ClassAttr:\n</output>",
+      "extra": {
+        "raw_output": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..2b6626a143 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):\n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n         choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available on the model class. This\n+        # ensures inherited fields pick up overridden choices on subclasses.\n+        if field.model is not self.__class__:\n+            field = self.__class__._meta.get_field(field.name)\n+            choices_dict = dict(make_hashable(field.flatchoices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py\nindex 5eef0f5bfa..da66bf582c 100644\n--- a/tests/model_inheritance/tests.py\n+++ b/tests/model_inheritance/tests.py\n@@ -190,6 +190,23 @@ class ModelInheritanceTests(TestCase):\n \n         self.assertEqual(saved_kwargs, kwargs)\n \n+\n+    @isolate_apps('model_inheritance')\n+    def test_get_field_display_with_inherited_choices(self):\n+        class A(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class B(A):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n     @isolate_apps('model_inheritance')\n     def test_set_name(self):\n         class ClassAttr:\n",
+        "returncode": 0,
+        "timestamp": 1782928025.5557141,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_ni6NyrizkX5vpEcXjxZyUv8a",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np = Path('tests/model_inheritance/tests.py')\\ntext = p.read_text()\\ntext = text.replace('\\\\n\\\\n    @isolate_apps(\\\\'model_inheritance\\\\')\\\\n    def test_set_name(self):', '\\\\n\\\\n    @isolate_apps(\\\\'model_inheritance\\\\')\\\\n    def test_set_name(self):')\\np.write_text(text)\\nPY\\nsed -n '180,220p' tests/model_inheritance/tests.py\"}",
+            "name": "bash"
+          },
+          "id": "call_FHnkh5kb0k3LnHS5buBb05Rf",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'PY'\nfrom pathlib import Path\np = Path('tests/model_inheritance/tests.py')\ntext = p.read_text()\ntext = text.replace('\\n\\n    @isolate_apps(\\'model_inheritance\\')\\n    def test_set_name(self):', '\\n\\n    @isolate_apps(\\'model_inheritance\\')\\n    def test_set_name(self):')\np.write_text(text)\nPY\nsed -n '180,220p' tests/model_inheritance/tests.py",
+            "tool_call_id": "call_FHnkh5kb0k3LnHS5buBb05Rf"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJa8NC2BDvUNRlHZRqCc4dawuNN",
+          "created": 1782928026,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np = Path('tests/model_inheritance/tests.py')\\ntext = p.read_text()\\ntext = text.replace('\\\\n\\\\n    @isolate_apps(\\\\'model_inheritance\\\\')\\\\n    def test_set_name(self):', '\\\\n\\\\n    @isolate_apps(\\\\'model_inheritance\\\\')\\\\n    def test_set_name(self):')\\np.write_text(text)\\nPY\\nsed -n '180,220p' tests/model_inheritance/tests.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_FHnkh5kb0k3LnHS5buBb05Rf",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 135,
+            "prompt_tokens": 13375,
+            "total_tokens": 13510,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 12416
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00225795,
+        "timestamp": 1782928027.7181609
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n\n        class A(models.Model):\n            def __init_subclass__(cls, **kwargs):\n                super().__init_subclass__()\n                saved_kwargs.update(kwargs)\n\n        kwargs = {'x': 1, 'y': 2, 'z': 3}\n\n        class B(A, **kwargs):\n            pass\n\n        self.assertEqual(saved_kwargs, kwargs)\n\n\n    @isolate_apps('model_inheritance')\n    def test_get_field_display_with_inherited_choices(self):\n        class A(models.Model):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n            class Meta:\n                abstract = True\n\n        class B(A):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n    @isolate_apps('model_inheritance')\n    def test_set_name(self):\n        class ClassAttr:\n            called = None\n\n            def __set_name__(self_, owner, name):\n                self.assertIsNone(self_.called)\n                self_.called = (owner, name)\n\n        class A(models.Model):\n            attr = ClassAttr()\n</output>",
+      "extra": {
+        "raw_output": "\n        class A(models.Model):\n            def __init_subclass__(cls, **kwargs):\n                super().__init_subclass__()\n                saved_kwargs.update(kwargs)\n\n        kwargs = {'x': 1, 'y': 2, 'z': 3}\n\n        class B(A, **kwargs):\n            pass\n\n        self.assertEqual(saved_kwargs, kwargs)\n\n\n    @isolate_apps('model_inheritance')\n    def test_get_field_display_with_inherited_choices(self):\n        class A(models.Model):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n            class Meta:\n                abstract = True\n\n        class B(A):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n    @isolate_apps('model_inheritance')\n    def test_set_name(self):\n        class ClassAttr:\n            called = None\n\n            def __set_name__(self_, owner, name):\n                self.assertIsNone(self_.called)\n                self_.called = (owner, name)\n\n        class A(models.Model):\n            attr = ClassAttr()\n",
+        "returncode": 0,
+        "timestamp": 1782928028.095613,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_FHnkh5kb0k3LnHS5buBb05Rf",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np = Path('tests/model_inheritance/tests.py')\\ntext = p.read_text()\\ntext = text.replace('''        self.assertEqual(B(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\n        self.assertEqual(B(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\n        self.assertEqual(B(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\n    @isolate_apps('model_inheritance')\\n''','''        self.assertEqual(B(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\n        self.assertEqual(B(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\n        self.assertEqual(B(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\n\\n    @isolate_apps('model_inheritance')\\n''')\\np.write_text(text)\\nPY\\nsed -n '200,225p' tests/model_inheritance/tests.py\"}",
+            "name": "bash"
+          },
+          "id": "call_trpAuAXuLUSaT3evEFQjv7nw",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'PY'\nfrom pathlib import Path\np = Path('tests/model_inheritance/tests.py')\ntext = p.read_text()\ntext = text.replace('''        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n    @isolate_apps('model_inheritance')\n''','''        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n\n    @isolate_apps('model_inheritance')\n''')\np.write_text(text)\nPY\nsed -n '200,225p' tests/model_inheritance/tests.py",
+            "tool_call_id": "call_trpAuAXuLUSaT3evEFQjv7nw"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJclrMUzFefUq5xQE85Kgdn9Qr5",
+          "created": 1782928028,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np = Path('tests/model_inheritance/tests.py')\\ntext = p.read_text()\\ntext = text.replace('''        self.assertEqual(B(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\n        self.assertEqual(B(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\n        self.assertEqual(B(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\n    @isolate_apps('model_inheritance')\\n''','''        self.assertEqual(B(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\n        self.assertEqual(B(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\n        self.assertEqual(B(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\n\\n    @isolate_apps('model_inheritance')\\n''')\\np.write_text(text)\\nPY\\nsed -n '200,225p' tests/model_inheritance/tests.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_trpAuAXuLUSaT3evEFQjv7nw",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 257,
+            "prompt_tokens": 13863,
+            "total_tokens": 14120,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 13440
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00248175,
+        "timestamp": 1782928029.820052
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n            class Meta:\n                abstract = True\n\n        class B(A):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n\n    @isolate_apps('model_inheritance')\n    def test_set_name(self):\n        class ClassAttr:\n            called = None\n\n            def __set_name__(self_, owner, name):\n                self.assertIsNone(self_.called)\n                self_.called = (owner, name)\n\n        class A(models.Model):\n            attr = ClassAttr()\n\n        self.assertEqual(A.attr.called, (A, 'attr'))\n\n\n</output>",
+      "extra": {
+        "raw_output": "            class Meta:\n                abstract = True\n\n        class B(A):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n\n    @isolate_apps('model_inheritance')\n    def test_set_name(self):\n        class ClassAttr:\n            called = None\n\n            def __set_name__(self_, owner, name):\n                self.assertIsNone(self_.called)\n                self_.called = (owner, name)\n\n        class A(models.Model):\n            attr = ClassAttr()\n\n        self.assertEqual(A.attr.called, (A, 'attr'))\n\n\n",
+        "returncode": 0,
+        "timestamp": 1782928030.180934,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_trpAuAXuLUSaT3evEFQjv7nw",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_inheritance/tests.py > patch.txt && echo '---PATCH---' && sed -n '1,220p' patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_QphVC8lurTBW6jMZOFVuA6d7",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git diff -- django/db/models/base.py tests/model_inheritance/tests.py > patch.txt && echo '---PATCH---' && sed -n '1,220p' patch.txt",
+            "tool_call_id": "call_QphVC8lurTBW6jMZOFVuA6d7"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJe4LEARMspz7DKjjI1jkVTOxy7",
+          "created": 1782928030,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_inheritance/tests.py > patch.txt && echo '---PATCH---' && sed -n '1,220p' patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_QphVC8lurTBW6jMZOFVuA6d7",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 57,
+            "prompt_tokens": 14351,
+            "total_tokens": 14408,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 13952
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0016021499999999999,
+        "timestamp": 1782928031.0567338
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n---PATCH---\ndiff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..2b6626a143 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):\n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n         choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available on the model class. This\n+        # ensures inherited fields pick up overridden choices on subclasses.\n+        if field.model is not self.__class__:\n+            field = self.__class__._meta.get_field(field.name)\n+            choices_dict = dict(make_hashable(field.flatchoices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py\nindex 5eef0f5bfa..cb002ac45a 100644\n--- a/tests/model_inheritance/tests.py\n+++ b/tests/model_inheritance/tests.py\n@@ -190,6 +190,24 @@ class ModelInheritanceTests(TestCase):\n \n         self.assertEqual(saved_kwargs, kwargs)\n \n+\n+    @isolate_apps('model_inheritance')\n+    def test_get_field_display_with_inherited_choices(self):\n+        class A(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class B(A):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     @isolate_apps('model_inheritance')\n     def test_set_name(self):\n         class ClassAttr:\n</output>",
+      "extra": {
+        "raw_output": "---PATCH---\ndiff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..2b6626a143 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):\n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n         choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available on the model class. This\n+        # ensures inherited fields pick up overridden choices on subclasses.\n+        if field.model is not self.__class__:\n+            field = self.__class__._meta.get_field(field.name)\n+            choices_dict = dict(make_hashable(field.flatchoices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py\nindex 5eef0f5bfa..cb002ac45a 100644\n--- a/tests/model_inheritance/tests.py\n+++ b/tests/model_inheritance/tests.py\n@@ -190,6 +190,24 @@ class ModelInheritanceTests(TestCase):\n \n         self.assertEqual(saved_kwargs, kwargs)\n \n+\n+    @isolate_apps('model_inheritance')\n+    def test_get_field_display_with_inherited_choices(self):\n+        class A(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class B(A):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     @isolate_apps('model_inheritance')\n     def test_set_name(self):\n         class ClassAttr:\n",
+        "returncode": 0,
+        "timestamp": 1782928031.517633,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_QphVC8lurTBW6jMZOFVuA6d7",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_sdfLMiEaLizDaGv0H3di02R5",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt",
+            "tool_call_id": "call_sdfLMiEaLizDaGv0H3di02R5"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtJfK5CasxAMRi8ooDYSwhM9xCzr",
+          "created": 1782928031,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_sdfLMiEaLizDaGv0H3di02R5",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 33,
+            "prompt_tokens": 14958,
+            "total_tokens": 14991,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 13952
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0019493999999999998,
+        "timestamp": 1782928033.13789
+      }
+    },
+    {
+      "role": "exit",
+      "content": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..2b6626a143 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):\n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n         choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available on the model class. This\n+        # ensures inherited fields pick up overridden choices on subclasses.\n+        if field.model is not self.__class__:\n+            field = self.__class__._meta.get_field(field.name)\n+            choices_dict = dict(make_hashable(field.flatchoices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py\nindex 5eef0f5bfa..cb002ac45a 100644\n--- a/tests/model_inheritance/tests.py\n+++ b/tests/model_inheritance/tests.py\n@@ -190,6 +190,24 @@ class ModelInheritanceTests(TestCase):\n \n         self.assertEqual(saved_kwargs, kwargs)\n \n+\n+    @isolate_apps('model_inheritance')\n+    def test_get_field_display_with_inherited_choices(self):\n+        class A(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class B(A):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     @isolate_apps('model_inheritance')\n     def test_set_name(self):\n         class ClassAttr:\n",
+      "extra": {
+        "exit_status": "Submitted",
+        "submission": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..2b6626a143 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):\n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n         choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available on the model class. This\n+        # ensures inherited fields pick up overridden choices on subclasses.\n+        if field.model is not self.__class__:\n+            field = self.__class__._meta.get_field(field.name)\n+            choices_dict = dict(make_hashable(field.flatchoices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py\nindex 5eef0f5bfa..cb002ac45a 100644\n--- a/tests/model_inheritance/tests.py\n+++ b/tests/model_inheritance/tests.py\n@@ -190,6 +190,24 @@ class ModelInheritanceTests(TestCase):\n \n         self.assertEqual(saved_kwargs, kwargs)\n \n+\n+    @isolate_apps('model_inheritance')\n+    def test_get_field_display_with_inherited_choices(self):\n+        class A(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class B(A):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(B(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(B(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(B(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     @isolate_apps('model_inheritance')\n     def test_set_name(self):\n         class ClassAttr:\n"
+      }
+    }
+  ],
+  "trajectory_format": "mini-swe-agent-1.1"
+}

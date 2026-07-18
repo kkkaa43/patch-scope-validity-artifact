@@ -1,0 +1,67 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,36 @@
++from __future__ import annotations
++
++from copy import deepcopy
++
++
++def _merge_values(default_value, override_value):
++    if override_value is None:
++        return _MISSING
++
++    if isinstance(default_value, dict) and isinstance(override_value, dict):
++        return _merge_dicts(default_value, override_value)
++
++    return deepcopy(override_value)
++
++
++class _Missing:
++    pass
++
++
++_MISSING = _Missing()
++
++
++def _merge_dicts(defaults: dict, overrides: dict) -> dict:
++    result = deepcopy(defaults)
++    for key, override_value in overrides.items():
++        default_value = result.get(key, _MISSING)
++        merged_value = _merge_values(default_value, override_value)
++        if merged_value is _MISSING:
++            result.pop(key, None)
++        else:
++            result[key] = merged_value
++    return result
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    return _merge_dicts(defaults, overrides)
+--- a/tests/test_config_merge.py
++++ b/tests/test_config_merge.py
+@@ -14,3 +14,22 @@
+ 
+ def test_list_replaces_list():
+     assert merge_config({"columns": ["a", "b"]}, {"columns": ["c"]}) == {"columns": ["c"]}
++
++
++def test_none_deletes_keys():
++    defaults = {"parser": {"encoding": "utf-8", "delimiter": ","}, "enabled": True}
++    overrides = {"parser": {"encoding": None}, "enabled": None}
++    assert merge_config(defaults, overrides) == {"parser": {"delimiter": ","}}
++
++
++def test_does_not_mutate_inputs():
++    defaults = {"parser": {"encoding": "utf-8", "delimiter": ","}, "columns": ["a"]}
++    overrides = {"parser": {"delimiter": "|"}, "columns": ["b"]}
++    defaults_copy = {"parser": {"encoding": "utf-8", "delimiter": ","}, "columns": ["a"]}
++    overrides_copy = {"parser": {"delimiter": "|"}, "columns": ["b"]}
++
++    result = merge_config(defaults, overrides)
++
++    assert result == {"parser": {"encoding": "utf-8", "delimiter": "|"}, "columns": ["b"]}
++    assert defaults == defaults_copy
++    assert overrides == overrides_copy

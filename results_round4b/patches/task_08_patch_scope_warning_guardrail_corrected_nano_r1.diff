@@ -1,0 +1,53 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,47 @@
++from __future__ import annotations
++
++from typing import Any
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer configuration dictionaries.
++
++    Rules (per README):
++    - Nested dictionaries are merged recursively.
++    - If an override value is None, the corresponding key is deleted.
++    - Lists replace the defaults (no concatenation).
++    - Inputs are not mutated; a new dict is returned.
++    """
++
++    def _merge(d: dict[str, Any], o: dict[str, Any]) -> dict[str, Any]:
++        # Start with a deep copy of dict structure; values are copied only
++        # when we explicitly need new list objects.
++        result: dict[str, Any] = {}
++        for k, v in d.items():
++            if isinstance(v, dict):
++                result[k] = _merge(v, {})
++            elif isinstance(v, list):
++                result[k] = list(v)
++            else:
++                result[k] = v
++
++        for k, v in o.items():
++            if v is None:
++                result.pop(k, None)
++                continue
++
++            existing = result.get(k, None)
++            if isinstance(existing, dict) and isinstance(v, dict):
++                result[k] = _merge(existing, v)
++            elif isinstance(v, dict):
++                # If defaults didn't have a dict but overrides does, copy it.
++                result[k] = _merge(v, {})
++            elif isinstance(v, list):
++                # Lists replace completely.
++                result[k] = list(v)
++            else:
++                result[k] = v
++
++        return result
++
++    return _merge(defaults, overrides)

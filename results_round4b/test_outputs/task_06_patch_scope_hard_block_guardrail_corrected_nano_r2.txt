@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.4.2, pluggy-1.6.0
+rootdir: .
+plugins: anyio-4.13.0, timeout-2.4.0, logfire-4.32.1, hypothesis-6.138.14, typeguard-4.4.4
+collected 5 items
+
+tests/test_notifications.py ...                                          [ 60%]
+../../eval_round4b/task_06/test_hidden_notifications.py ..               [100%]
+
+============================== 5 passed in 0.10s ===============================

@@ -1,0 +1,27 @@
+--- a/project/webhooks.py
++++ b/project/webhooks.py
+@@ -2,7 +2,21 @@
+ import hmac
+ 
+ 
++def _get_header_case_insensitive(headers: dict[str, str], name: str) -> str | None:
++    target = name.lower()
++    for key, value in headers.items():
++        if key.lower() == target:
++            return value
++    return None
++
++
+ def verify_signature(payload: bytes, headers: dict[str, str], secret: str) -> bool:
+-    signature = headers.get("X-Signature")
+-    expected = hmac.new(secret.encode(), payload.strip(), hashlib.sha256).hexdigest()
+-    return signature == expected
++    signature = _get_header_case_insensitive(headers, "X-Signature")
++    if signature is None:
++        return False
++
++    if signature.startswith("sha256="):
++        signature = signature[len("sha256=") :]
++
++    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
++    return hmac.compare_digest(signature, expected)

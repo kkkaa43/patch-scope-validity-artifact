@@ -1,0 +1,41 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,33 @@
+ SECRET_KEYS = {"password"}
++REDACTED = "[REDACTED]"
++
++
++def _redact(value):
++    """Recursively redact sensitive fields from nested JSON-like structures."""
++    # Dict: redact matching keys anywhere in the tree.
++    if isinstance(value, dict):
++        out = {}
++        for k, v in value.items():
++            if k in SECRET_KEYS:
++                out[k] = REDACTED
++            else:
++                out[k] = _redact(v)
++        return out
++
++    # List/Tuple: redact inside elements.
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++    if isinstance(value, tuple):
++        return tuple(_redact(v) for v in value)
++
++    # Other types: leave as-is.
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Redact sensitive fields from an event payload.
++
++    The input is expected to be dict-like, but nested values may contain
++    dicts/lists/tuples.
++    """
++    return _redact(event)

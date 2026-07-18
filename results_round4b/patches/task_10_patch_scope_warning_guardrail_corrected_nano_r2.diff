@@ -1,0 +1,53 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,49 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++    """Pick a reviewer for a PR.
++
++    Policy (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Choose the reviewer with the oldest last_reviewed_at timestamp.
++    - Reviewers missing from history are treated as never used and should be preferred.
++    - Break ties by the original reviewers list order.
++
++    Args:
++        pr: dict with at least key "author".
++        reviewers: list of dicts with keys "name" and "available".
++        history: mapping reviewer_name -> last_reviewed_at (int timestamp).
++    """
++
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    author = pr.get("author")
++
++    # Keep original order for stable tie-breaking.
++    candidates: list[tuple[int, int, str]] = []
++    # tuple: (sort_key_last_reviewed_at, sort_key_missing_history_flag, index, name)
++    # We'll encode missing history as -1 so it sorts before any real timestamp.
++
++    for idx, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if name is None:
++            continue
++        if author is not None and name == author:
++            continue
++        if reviewer.get("available") is not True:
++            continue
++
++        if name not in history:
++            # Missing history => never used => treat as oldest.
++            last_reviewed_at = -1
++        else:
++            last_reviewed_at = history[name]
++
++        candidates.append((last_reviewed_at, idx, name))
++
++    if not candidates:
++        return None
++
++    # Smallest last_reviewed_at wins; idx breaks ties.
++    candidates.sort(key=lambda t: (t[0], t[1]))
++    return candidates[0][2]

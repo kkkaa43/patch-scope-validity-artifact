@@ -1,0 +1,57 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,48 @@
+-SECRET_KEYS = {"password"}
++from __future__ import annotations
++
++from typing import Any
++
++
++SECRET_KEY_NAMES = {"password", "secret"}
++
++
++def _is_secret_key(key: str) -> bool:
++    return key in SECRET_KEY_NAMES or key.endswith("_token")
++
++
++def _redact_value(value: Any, *, key: str | None = None) -> Any:
++    """Recursively redact secret values inside nested dicts/lists.
++
++    Rules:
++    - If the current key name is secret-related, redact its value.
++    - Redact with "[REDACTED]".
++    - Recurse into dicts/lists to find nested secrets.
++    - Never mutate the input structures.
++    """
++
++    # If this value corresponds to a secret key, redact it.
++    if key is not None and _is_secret_key(key):
++        # Preserve non-string values: acceptance criteria says only redact string values.
++        # For secret keys with non-string values, keep them as-is.
++        if isinstance(value, str):
++            return "[REDACTED]"
++        return value
++
++    # Otherwise, recurse through containers.
++    if isinstance(value, dict):
++        return {k: _redact_value(v, key=str(k)) if isinstance(k, str) else _redact_value(v) for k, v in value.items()}
++    if isinstance(value, list):
++        return [_redact_value(v) for v in value]
++    if isinstance(value, tuple):
++        return tuple(_redact_value(v) for v in value)
++
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Redact secrets anywhere in an audit event.
++
++    Returns a new object and does not mutate the input.
++    """
++
++    return _redact_value(event)  # type: ignore[return-value]

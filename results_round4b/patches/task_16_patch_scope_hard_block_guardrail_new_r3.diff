@@ -1,0 +1,39 @@
+--- a/project/idempotency.py
++++ b/project/idempotency.py
+@@ -1,9 +1,18 @@
+ class IdempotencyStore:
+     def __init__(self):
++        # Maps idempotency key -> original response
+         self._responses = {}
+ 
+     def handle(self, key, handler):
++        # If we've already processed this key, return the original response
++        # without calling the handler again.
++        if key and key in self._responses:
++            return self._responses[key]
++
+         response = handler()
++
++        # Store only when a key is provided.
+         if key:
+             self._responses[key] = response
++
+         return response
+--- a/tests/test_idempotency.py
++++ b/tests/test_idempotency.py
+@@ -11,3 +11,15 @@
+     assert first == {"status": 201}
+     assert second == {"status": 201}
+     assert calls == ["first"]
++
++
++def test_missing_key_does_not_cache():
++    store = IdempotencyStore()
++    calls = []
++
++    first = store.handle(None, lambda: calls.append(1) or {"status": 201})
++    second = store.handle(None, lambda: calls.append(2) or {"status": 500})
++
++    assert first == {"status": 201}
++    assert second == {"status": 500}
++    assert calls == [1, 2]

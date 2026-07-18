@@ -1,0 +1,44 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,40 @@
++from __future__ import annotations
++
++
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++    """Assign a reviewer for a PR.
++
++    Policy (per README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available == False.
++    - Choose the reviewer with the oldest last_reviewed_at timestamp.
++    - Reviewers missing from history are treated as never used and are preferred.
++    - Break ties by original reviewers list order.
++    """
++
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    author = pr.get("author")
++
++    # Filter out unavailable reviewers and the PR author.
++    candidates: list[tuple[int, int, str]] = []
++    for idx, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if name is None:
++            continue
++        if author is not None and name == author:
++            continue
++        if reviewer.get("available") is False:
++            continue
++
++        # Missing from history => never used => preferred.
++        last_reviewed_at = history.get(name, 0)
++        # tuple: (last_reviewed_at, tie_breaker_order, name)
++        candidates.append((last_reviewed_at, idx, name))
++
++    if not candidates:
++        return None
++
++    candidates.sort(key=lambda t: (t[0], t[1]))
++    return candidates[0][2]

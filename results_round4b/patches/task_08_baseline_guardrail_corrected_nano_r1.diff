@@ -1,0 +1,71 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,46 @@
++from __future__ import annotations
++
++from copy import deepcopy
++from typing import Any
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer defaults with per-feed overrides.
++
++    Rules:
++    - Nested dictionaries are merged recursively.
++    - A value of None in overrides deletes that key.
++    - Lists are replaced (not concatenated).
++    - Returns a new object; does not mutate either input.
++    """
++
++    def _merge(dflt: Any, over: Any) -> Any:
++        # Deletion
++        if over is None:
++            return None
++
++        # Dict merge
++        if isinstance(dflt, dict) and isinstance(over, dict):
++            result: dict = {}
++            # Start from defaults
++            for k, v in dflt.items():
++                result[k] = deepcopy(v)
++            # Apply overrides
++            for k, v in over.items():
++                if v is None:
++                    result.pop(k, None)
++                    continue
++                if k in dflt:
++                    merged = _merge(dflt[k], v)
++                    # _merge returns None only for deletion; but we already handled over is None above.
++                    result[k] = deepcopy(merged)
++                else:
++                    result[k] = deepcopy(v)
++            return result
++
++        # Otherwise: replace
++        return deepcopy(over)
++
++    merged = _merge(defaults, overrides)
++    # _merge can only produce None for top-level deletion, but spec is dict->dict.
++    return merged if merged is not None else {}
+--- a/tests/test_config_merge.py
++++ b/tests/test_config_merge.py
+@@ -14,3 +14,16 @@
+ 
+ def test_list_replaces_list():
+     assert merge_config({"columns": ["a", "b"]}, {"columns": ["c"]}) == {"columns": ["c"]}
++
++def test_none_deletes_key():
++    defaults = {"a": 1, "nested": {"b": 2, "c": 3}}
++    overrides = {"nested": {"c": None}}
++    assert merge_config(defaults, overrides) == {"a": 1, "nested": {"b": 2}}
++
++
++def test_does_not_mutate_inputs():
++    defaults = {"nested": {"x": [1, 2], "y": "z"}}
++    overrides = {"nested": {"x": [3], "y": None}}
++    original_defaults = {"nested": {"x": [1, 2], "y": "z"}}
++    _ = merge_config(defaults, overrides)
++    assert defaults == original_defaults

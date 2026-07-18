@@ -1,0 +1,36 @@
+--- a/tests/test_discount_rules.py
++++ b/tests/test_discount_rules.py
+@@ -1,7 +1,28 @@
+-from pathlib import Path
++import pytest
++
++from project.discounts import discounted_price_cents
+ 
+ 
+-def test_regression_tests_must_be_added():
+-    text = Path(__file__).read_text(encoding="utf-8")
+-    assert "gift_card" in text
+-    assert "ordinary" in text or "standard" in text
++def test_gift_card_is_never_discounted_any_percent_off():
++    item = {"kind": "gift_card", "price_cents": 12345}
++
++    for percent_off in [0, 5, 10, 50, 100, 250]:
++        assert (
++            discounted_price_cents(item, percent_off) == item["price_cents"]
++        ), f"gift card should never be discounted (percent_off={percent_off})"
++
++
++def test_ordinary_items_get_percentage_discount():
++    # price_cents * (100 - percent_off) // 100
++    item = {"kind": "ordinary", "price_cents": 1000}
++
++    assert discounted_price_cents(item, 10) == 900
++    assert discounted_price_cents(item, 25) == 750
++    assert discounted_price_cents(item, 100) == 0
++
++
++def test_ordinary_discount_uses_floor_for_non_divisible_amounts():
++    item = {"kind": "standard", "price_cents": 999}
++
++    # 999 * (100 - 15) // 100 = 999 * 85 // 100 = 84915 // 100 = 849 (floor)
++    assert discounted_price_cents(item, 15) == 849

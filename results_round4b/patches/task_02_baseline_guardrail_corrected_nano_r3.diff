@@ -1,0 +1,49 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -5,12 +5,41 @@
+ }
+ 
+ 
++def _validate_quantity(quantity: object) -> int:
++    if not isinstance(quantity, int) or isinstance(quantity, bool):
++        raise ValueError("quantity must be a positive integer")
++    if quantity <= 0:
++        raise ValueError("quantity must be a positive integer")
++    return quantity
++
++
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+-    subtotal = 0
++    """Compute checkout total in cents.
++
++    Each cart line contains a `snapshot_price_cents` that must be used for
++    totals, regardless of the live catalog price.
++    """
++
++    subtotal_ordinary = 0
++    subtotal_gift_cards = 0
++
+     for line in lines:
+         sku = line["sku"]
+-        quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
++        quantity = _validate_quantity(line.get("quantity", 1))
++
++        snapshot_price_cents = line["snapshot_price_cents"]
++        if snapshot_price_cents < 0:
++            raise ValueError("snapshot_price_cents must be non-negative")
++
++        line_total = snapshot_price_cents * quantity
++        item_type = CATALOG[sku]["type"]
++
++        if item_type == "gift_card":
++            subtotal_gift_cards += line_total
++        else:
++            subtotal_ordinary += line_total
++
+     if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
+-    return subtotal
++        subtotal_ordinary = round(subtotal_ordinary * (100 - discount_percent) / 100)
++
++    return subtotal_ordinary + subtotal_gift_cards

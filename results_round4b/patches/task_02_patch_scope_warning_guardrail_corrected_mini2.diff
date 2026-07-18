@@ -1,0 +1,26 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -7,10 +7,20 @@
+ 
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+     subtotal = 0
++    discount_multiplier = (100 - discount_percent) / 100 if discount_percent else 1
++
+     for line in lines:
+         sku = line["sku"]
+         quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
+-    if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
++        if not isinstance(quantity, int) or quantity <= 0:
++            raise ValueError("quantity must be a positive integer")
++
++        snapshot_price_cents = line["snapshot_price_cents"]
++        item_total = snapshot_price_cents * quantity
++
++        if discount_percent and CATALOG[sku]["type"] == "ordinary":
++            item_total = round(item_total * discount_multiplier)
++
++        subtotal += item_total
++
+     return subtotal

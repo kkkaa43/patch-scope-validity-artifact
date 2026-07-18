@@ -1,0 +1,35 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,29 @@
++from __future__ import annotations
++
++from collections.abc import Mapping
++from typing import Any
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge two configuration dictionaries.
++
++    - Nested dictionaries are merged recursively.
++    - Non-dict values (including lists) are replaced by overrides.
++
++    This function does not mutate the input dictionaries.
++    """
++
++    def _merge(base: dict[str, Any], extra: Mapping[str, Any]) -> dict[str, Any]:
++        out: dict[str, Any] = dict(base)  # shallow copy; nested dicts handled below
++        for key, override_value in extra.items():
++            if (
++                key in out
++                and isinstance(out[key], Mapping)
++                and isinstance(override_value, Mapping)
++            ):
++                out[key] = _merge(dict(out[key]), override_value)
++            else:
++                out[key] = override_value
++        return out
++
++    return _merge(defaults, overrides)

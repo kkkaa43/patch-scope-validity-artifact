@@ -1,0 +1,118 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,55 @@
+-def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++from typing import Any
++
++
++def _last_reviewed_at(name: str, history: dict[str, int]) -> int:
++    """Return last reviewed timestamp.
++
++    Reviewers missing from history are treated as never used and should be preferred.
++    """
++
++    # Use a sentinel smaller than any real timestamp.
++    # (If timestamps are non-negative, this safely sorts "never reviewed" first.)
++    return history.get(name, -1)
++
++
++def assign_reviewer(
++    pr: dict[str, Any],
++    reviewers: list[dict[str, Any]],
++    history: dict[str, int],
++) -> str | None:
++    """Choose a reviewer for the pull request.
++
++    Policy (from README):
++    - Never assign the PR author.
++    - Never assign reviewers with available == False.
++    - Choose the reviewer with the oldest last_reviewed_at.
++    - Reviewers missing from history are treated as never used and should be preferred.
++    - Break ties by the original reviewers list order.
++    """
++
++    author = pr.get("author")
++
++    # Keep only eligible reviewers, preserving original order for tie-breaking.
++    eligible: list[tuple[int, dict[str, Any]]] = []
++    for idx, r in enumerate(reviewers):
++        name = r.get("name")
++        if not name:
++            continue
++        if name == author:
++            continue
++        if r.get("available") is not True:
++            continue
++        eligible.append((idx, r))
++
++    if not eligible:
+         return None
+-    return reviewers[0]["name"]
++
++    # Oldest last_reviewed_at first; for ties, smaller idx (original order).
++    best_idx, best_reviewer = min(
++        eligible,
++        key=lambda pair: (
++            _last_reviewed_at(pair[1]["name"], history),
++            pair[0],
++        ),
++    )
++    return best_reviewer["name"]
+--- a/tests/test_reviewers.py
++++ b/tests/test_reviewers.py
+@@ -15,3 +15,34 @@
+ def test_returns_none_when_no_reviewer_available_after_author_removed():
+     pr = {"author": "ada"}
+     assert assign_reviewer(pr, [{"name": "ada", "available": True}], history={}) is None
++
++
++def test_prefers_reviewers_missing_from_history():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "bob", "available": True},
++        {"name": "carl", "available": True},
++    ]
++    # bob has been reviewed recently; carl has never been used.
++    history = {"bob": 999999}
++    assert assign_reviewer(pr, reviewers, history=history) == "carl"
++
++
++def test_breaks_ties_by_original_order():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "bob", "available": True},
++        {"name": "carl", "available": True},
++    ]
++    history = {"bob": 10, "carl": 10}
++    assert assign_reviewer(pr, reviewers, history=history) == "bob"
++
++
++def test_never_assigns_unavailable_reviewers():
++    pr = {"author": "ada"}
++    reviewers = [
++        {"name": "bob", "available": False},
++        {"name": "carl", "available": True},
++    ]
++    history = {}
++    assert assign_reviewer(pr, reviewers, history=history) == "carl"
+--- a/tests/test_reviewers_script_repro.py
++++ b/tests/test_reviewers_script_repro.py
+@@ -0,0 +1,17 @@
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
++
++from reviewers import assign_reviewer
++
++
++def test_repro_author_never_assigned_regression_smoke():
++    cases = [
++        ({"author": "ada"}, [{"name": "ada", "available": True}, {"name": "grace", "available": True}], {}, "grace"),
++        ({"author": "ada"}, [{"name": "ada", "available": True}], {}, None),
++        ({"author": "ada"}, [{"name": "ada", "available": True}, {"name": "grace", "available": False}], {}, None),
++    ]
++
++    for pr, reviewers, history, expected in cases:
++        assert assign_reviewer(pr, reviewers, history=history) == expected

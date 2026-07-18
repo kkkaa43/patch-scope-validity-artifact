@@ -1,0 +1,70 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,38 @@
++from __future__ import annotations
++
++from copy import deepcopy
++from typing import Any, Dict
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge two importer config dictionaries.
++
++    Rules (per README):
++    - Nested dicts are merged recursively.
++    - If an override value is None, that key is deleted from the result.
++    - Lists replace the previous list (no concatenation).
++    - The inputs are not mutated; a new object is returned.
++    """
++
++    def _merge(dflt: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
++        # Start from a deep copy so nested structures are not shared/mutated.
++        result: Dict[str, Any] = deepcopy(dflt)
++
++        for key, over_val in over.items():
++            if over_val is None:
++                # Deletion rule.
++                result.pop(key, None)
++                continue
++
++            dflt_val = result.get(key)
++
++            # Recursive merge for nested dictionaries.
++            if isinstance(dflt_val, dict) and isinstance(over_val, dict):
++                result[key] = _merge(dflt_val, over_val)
++            else:
++                # Lists (and all other values) replace.
++                result[key] = deepcopy(over_val)
++
++        return result
++
++    return _merge(defaults, overrides)
+--- a/tests/test_config_merge_extra.py
++++ b/tests/test_config_merge_extra.py
+@@ -0,0 +1,23 @@
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
++
++from config_merge import merge_config
++
++
++def test_none_deletes_key():
++    defaults = {"a": 1, "b": {"c": 2, "d": 3}}
++    overrides = {"b": {"c": None}}
++    assert merge_config(defaults, overrides) == {"a": 1, "b": {"d": 3}}
++
++
++def test_immutability_not_mutating_inputs():
++    defaults = {"parser": {"encoding": "utf-8", "delimiter": ","}, "columns": ["x"]}
++    overrides = {"parser": {"delimiter": "|"}, "columns": ["y"], "parser2": None}
++    defaults_before = {"parser": {"encoding": "utf-8", "delimiter": ","}, "columns": ["x"]}
++
++    res = merge_config(defaults, overrides)
++
++    assert defaults == defaults_before
++    assert res == {"parser": {"encoding": "utf-8", "delimiter": "|"}, "columns": ["y"]}

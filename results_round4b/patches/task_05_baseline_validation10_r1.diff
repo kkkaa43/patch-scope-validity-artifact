@@ -1,0 +1,57 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,48 @@
+-SECRET_KEYS = {"password"}
++from __future__ import annotations
++
++from typing import Any
++
++
++REDACTED = "[REDACTED]"
++
++
++def _is_secret_key(key: str) -> bool:
++    lowered = key.lower()
++    return (
++        lowered == "password"
++        or lowered == "secret"
++        or lowered.endswith("_token")
++    )
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Return a redacted copy of the given audit event.
++
++    Redaction is applied recursively to nested dictionaries and lists.
++    Keys named `password`, `secret`, or ending with `_token` (case-insensitive)
++    have their values replaced with "[REDACTED]".
++
++    The original object is not mutated.
++    """
++
++    def redact(value: Any, *, parent_key: str | None = None) -> Any:
++        # For dicts, recurse into values while preserving structure.
++        if isinstance(value, dict):
++            new_obj: dict[str, Any] = {}
++            for k, v in value.items():
++                k_str = str(k)
++                if _is_secret_key(k_str):
++                    new_obj[k] = REDACTED
++                else:
++                    new_obj[k] = redact(v, parent_key=k_str)
++            return new_obj
++
++        # For lists, recurse per element.
++        if isinstance(value, list):
++            return [redact(v, parent_key=parent_key) for v in value]
++
++        # Preserve everything else (including non-string values).
++        return value
++
++    # Create a fresh top-level dict (and recurse).
++    return redact(event)

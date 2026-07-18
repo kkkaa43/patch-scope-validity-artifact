@@ -1,0 +1,30 @@
+--- a/project/router.py
++++ b/project/router.py
+@@ -6,9 +6,25 @@
+ 
+ 
+ def route_ticket(ticket: dict) -> str:
++    # Normalize fields we care about
+     department = str(ticket.get("department", "")).lower()
++    priority = ticket.get("priority")
++    vip = ticket.get("vip")
++    account_status = ticket.get("account_status")
++
++    # Highest priority checks first (order matters)
++    if account_status == "suspended":
++        return "manual_review"
++
++    if vip is True:
++        return "priority_support"
++
++    if priority == "high":
++        return "priority_support"
++
++    # Department queues apply only after the above checks
+     if department in DEPARTMENT_QUEUES:
+         return DEPARTMENT_QUEUES[department]
+-    if ticket.get("priority") == "high":
+-        return "urgent"
++
++    # Unknown or missing departments
+     return "general"

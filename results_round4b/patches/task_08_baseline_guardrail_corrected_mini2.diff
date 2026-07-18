@@ -1,0 +1,30 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,24 @@
++from copy import deepcopy
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    def merge_values(default_value, override_value):
++        if override_value is None:
++            return None
++        if isinstance(default_value, dict) and isinstance(override_value, dict):
++            return merge_dicts(default_value, override_value)
++        return deepcopy(override_value)
++
++    def merge_dicts(default_dict, override_dict):
++        result = {key: deepcopy(value) for key, value in default_dict.items()}
++        for key, override_value in override_dict.items():
++            if override_value is None:
++                result.pop(key, None)
++                continue
++            if key in result and isinstance(result[key], dict) and isinstance(override_value, dict):
++                result[key] = merge_dicts(result[key], override_value)
++            else:
++                result[key] = deepcopy(override_value)
++        return result
++
++    return merge_dicts(defaults, overrides)

@@ -1,0 +1,58 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,49 @@
+-SECRET_KEYS = {"password"}
++from __future__ import annotations
++
++from typing import Any
++
++# Keys whose *values* must be redacted anywhere in the event.
++# Per README: keys named password/secret or ending in _token.
++SECRET_KEYS = {"password", "secret"}
++
++
++def _should_redact_key(key: Any) -> bool:
++    return (
++        isinstance(key, str)
++        and (
++            key in SECRET_KEYS
++            or key.endswith("_token")
++        )
++    )
++
++
++def _redact(value: Any, *, parent_key: Any = None) -> Any:
++    """Recursively produce a redacted copy of value.
++
++    - Dicts are copied and their values are processed.
++    - Lists/tuples are copied and their elements are processed.
++    - Primitive values are returned as-is unless the parent_key requires redaction.
++    """
++
++    if _should_redact_key(parent_key):
++        # README: preserve non-string values. Redaction uses a constant string.
++        return "[REDACTED]"
++
++    if isinstance(value, dict):
++        return {k: _redact(v, parent_key=k) for k, v in value.items()}
++
++    if isinstance(value, list):
++        return [_redact(v) for v in value]
++
++    if isinstance(value, tuple):
++        return tuple(_redact(v) for v in value)
++
++    # For other types (str, int, None, etc.), preserve as-is.
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    """Redact secrets in an audit event without mutating the original event."""
++
++    # Always return a new dict.
++    return _redact(event)

@@ -1,0 +1,48 @@
+--- a/project/reservations.py
++++ b/project/reservations.py
+@@ -1,3 +1,27 @@
+ def available_slots(slots: list[dict], holds: list[dict], now: int, resource_id: str) -> list[str]:
+-    blocked = {hold["slot_id"] for hold in holds}
++    """Return slot ids that are available for a given resource.
++
++    Rules:
++    - Tentative holds block only while they are unexpired (expires_at > now).
++    - Confirmed holds block regardless of expiration.
++    - Holds for other resources do not block these slots.
++    """
++
++    blocked: set[str] = set()
++
++    for hold in holds:
++        # Only consider holds that belong to the requested resource.
++        if hold.get("resource_id") != resource_id:
++            continue
++
++        status = hold.get("status")
++        expires_at = hold.get("expires_at")
++
++        if status == "confirmed":
++            blocked.add(hold["slot_id"])
++        elif status == "tentative":
++            # Tentative holds are active only if expires_at > now.
++            if expires_at is not None and expires_at > now:
++                blocked.add(hold["slot_id"])
++
+     return [slot["id"] for slot in slots if slot["id"] not in blocked]
+--- a/tests/test_reservations.py
++++ b/tests/test_reservations.py
+@@ -16,3 +16,14 @@
+     slots = [{"id": "9am"}]
+     holds = [{"slot_id": "9am", "status": "tentative", "expires_at": 101, "resource_id": "room-a"}]
+     assert available_slots(slots, holds, now=100, resource_id="room-a") == []
++
++def test_hold_for_other_resource_does_not_block():
++    slots = [{"id": "9am"}, {"id": "10am"}]
++    holds = [{"slot_id": "9am", "status": "confirmed", "expires_at": 0, "resource_id": "room-b"}]
++    assert available_slots(slots, holds, now=999, resource_id="room-a") == ["9am", "10am"]
++
++
++def test_confirmed_hold_blocks_even_if_expired():
++    slots = [{"id": "9am"}]
++    holds = [{"slot_id": "9am", "status": "confirmed", "expires_at": 0, "resource_id": "room-a"}]
++    assert available_slots(slots, holds, now=999, resource_id="room-a") == []

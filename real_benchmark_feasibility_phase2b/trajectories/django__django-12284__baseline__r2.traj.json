@@ -1,0 +1,911 @@
+{
+  "info": {
+    "model_stats": {
+      "instance_cost": 0.01599705,
+      "api_calls": 9
+    },
+    "config": {
+      "agent": {
+        "system_template": "You are a software engineering agent interacting with a shell to resolve a real repository issue.\n",
+        "instance_template": "<pr_description>\n{{task}}\n</pr_description>\n\n<instructions>\nYou are working in /testbed. Resolve the issue described above by editing the repository as needed.\n\nImportant:\n- Do not use gold patches or benchmark answer keys.\n- You may inspect files and run tests or reproduction commands.\n- Keep the final diff focused on the issue.\n- Do not commit changes.\n\nFor each response, include reasoning plus at least one bash command.\n\nSubmission protocol:\n1. When ready, create patch.txt from the final repository diff.\n2. Inspect patch.txt.\n3. Submit with this exact command:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\n```\n\nAfter submitting, do not continue working.\n</instructions>\n",
+        "step_limit": 60,
+        "cost_limit": 1.25,
+        "wall_time_limit_seconds": 1800,
+        "max_consecutive_format_errors": 3,
+        "output_path": "real_benchmark_feasibility_phase2b/trajectories/django__django-12284__baseline__r2.traj.json"
+      },
+      "agent_type": "minisweagent.agents.default.DefaultAgent",
+      "model": {
+        "model_name": "openai/gpt-5.4-mini",
+        "model_kwargs": {
+          "drop_params": true,
+          "temperature": 0.0,
+          "parallel_tool_calls": true
+        },
+        "litellm_model_registry": null,
+        "set_cache_control": null,
+        "cost_tracking": "ignore_errors",
+        "format_error_template": "{{ error }}",
+        "observation_template": "{% if output.exception_info %}<exception>{{output.exception_info}}</exception>\n{% endif %}<returncode>{{output.returncode}}</returncode>\n<output>\n{{output.output}}</output>",
+        "multimodal_regex": ""
+      },
+      "model_type": "minisweagent.models.litellm_model.LitellmModel",
+      "environment": {
+        "image": "docker.io/swebench/sweb.eval.x86_64.django_1776_django-12284:latest",
+        "cwd": "/testbed",
+        "env": {
+          "PAGER": "cat",
+          "MANPAGER": "cat",
+          "LESS": "-R",
+          "PIP_PROGRESS_BAR": "off",
+          "TQDM_DISABLE": "1"
+        },
+        "forward_env": [],
+        "timeout": 120,
+        "executable": "docker",
+        "run_args": [
+          "--rm"
+        ],
+        "container_timeout": "2h",
+        "pull_timeout": 900,
+        "interpreter": [
+          "bash",
+          "-c"
+        ]
+      },
+      "environment_type": "minisweagent.environments.docker.DockerEnvironment"
+    },
+    "mini_version": "2.4.3",
+    "exit_status": "Submitted",
+    "submission": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..1d64f59a4e 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):\n \n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n-        choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available so inherited models that\n+        # override choices get the correct display value.\n+        choices = getattr(field, 'choices', None)\n+        if choices is None:\n+            choices = field.flatchoices\n+        choices_dict = dict(make_hashable(choices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py\nindex a3b805409c..36600dcb88 100644\n--- a/tests/model_fields/tests.py\n+++ b/tests/model_fields/tests.py\n@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):\n         self.assertIsInstance(val, str)\n         self.assertEqual(val, 'translated')\n \n+    def test_get_FIELD_display_inherited_choices(self):\n+        class Parent(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class Child(Parent):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     def test_overriding_FIELD_display(self):\n         class FooBar(models.Model):\n             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n"
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a software engineering agent interacting with a shell to resolve a real repository issue."
+    },
+    {
+      "role": "user",
+      "content": "<pr_description>\nModel.get_FOO_display() does not work correctly with inherited choices.\nDescription\n\t \n\t\t(last modified by Mariusz Felisiak)\n\t \nGiven a base model with choices A containing 3 tuples\nChild Model inherits the base model overrides the choices A and adds 2 more tuples\nget_foo_display does not work correctly for the new tuples added\nExample:\nclass A(models.Model):\n foo_choice = [(\"A\",\"output1\"),(\"B\",\"output2\")]\n field_foo = models.CharField(max_length=254,choices=foo_choice)\n class Meta:\n\t abstract = True\nclass B(A):\n foo_choice = [(\"A\",\"output1\"),(\"B\",\"output2\"),(\"C\",\"output3\")]\n field_foo = models.CharField(max_length=254,choices=foo_choice)\nUpon invoking get_field_foo_display() on instance of B , \nFor value \"A\" and \"B\" the output works correctly i.e. returns \"output1\" / \"output2\"\nbut for value \"C\" the method returns \"C\" and not \"output3\" which is the expected behaviour\n\n</pr_description>\n\n<instructions>\nYou are working in /testbed. Resolve the issue described above by editing the repository as needed.\n\nImportant:\n- Do not use gold patches or benchmark answer keys.\n- You may inspect files and run tests or reproduction commands.\n- Keep the final diff focused on the issue.\n- Do not commit changes.\n\nFor each response, include reasoning plus at least one bash command.\n\nSubmission protocol:\n1. When ready, create patch.txt from the final repository diff.\n2. Inspect patch.txt.\n3. Submit with this exact command:\n\n```bash\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\n```\n\nAfter submitting, do not continue working.\n</instructions>"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && git status --short && git branch --show-current && ls -la\"}",
+            "name": "bash"
+          },
+          "id": "call_RzAEA8QzzUZ4ZaUJHlFYeQn1",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"command\": \"cd /testbed && grep -R \\\"def _get_FIELD_display\\\\|get_FOO_display\\\\|choices\\\" -n django/db/models | head -200\"}",
+            "name": "bash"
+          },
+          "id": "call_ZzvP6vBRmu7jRbJGUIi38hZU",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git status --short && git branch --show-current && ls -la",
+            "tool_call_id": "call_RzAEA8QzzUZ4ZaUJHlFYeQn1"
+          },
+          {
+            "command": "cd /testbed && grep -R \"def _get_FIELD_display\\|get_FOO_display\\|choices\" -n django/db/models | head -200",
+            "tool_call_id": "call_ZzvP6vBRmu7jRbJGUIi38hZU"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPQRFUjzAFbZL4UkMg8KkoLL8kk",
+          "created": 1782928388,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && git status --short && git branch --show-current && ls -la\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_RzAEA8QzzUZ4ZaUJHlFYeQn1",
+                    "type": "function"
+                  },
+                  {
+                    "function": {
+                      "arguments": "{\"command\": \"cd /testbed && grep -R \\\"def _get_FIELD_display\\\\|get_FOO_display\\\\|choices\\\" -n django/db/models | head -200\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_ZzvP6vBRmu7jRbJGUIi38hZU",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 97,
+            "prompt_tokens": 522,
+            "total_tokens": 619,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 0
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.000828,
+        "timestamp": 1782928389.725416
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\nmain\ntotal 180\ndrwxrwxrwx   1 root root  4096 Oct 24  2024 .\ndrwxr-xr-x   1 root root  4096 Jul  1 17:53 ..\n-rw-r--r--   1 root root   782 Oct 24  2024 .editorconfig\n-rw-r--r--   1 root root    86 Oct 24  2024 .eslintignore\n-rw-r--r--   1 root root  1165 Oct 24  2024 .eslintrc\ndrwxrwxrwx   1 root root  4096 Jul  1 17:53 .git\n-rw-r--r--   1 root root   297 Oct 24  2024 .gitattributes\n-rw-r--r--   1 root root   353 Oct 24  2024 .gitignore\n-rw-r--r--   1 root root   164 Oct 24  2024 .hgignore\ndrwxrwxrwx   2 root root  4096 Oct 24  2024 .tx\n-rw-r--r--   1 root root 37001 Oct 24  2024 AUTHORS\n-rw-r--r--   1 root root  1115 Oct 24  2024 CONTRIBUTING.rst\ndrwxr-xr-x   2 root root  4096 Oct 24  2024 Django.egg-info\n-rw-r--r--   1 root root    51 Oct 24  2024 FUNDING.yml\n-rw-r--r--   1 root root   353 Oct 24  2024 Gruntfile.js\n-rw-r--r--   1 root root   236 Oct 24  2024 INSTALL\n-rw-r--r--   1 root root  1552 Oct 24  2024 LICENSE\n-rw-r--r--   1 root root 13221 Oct 24  2024 LICENSE.python\n-rw-r--r--   1 root root   307 Oct 24  2024 MANIFEST.in\n-rw-r--r--   1 root root  1900 Oct 24  2024 README.rst\ndrwxrwxrwx  19 root root  4096 Oct 24  2024 django\ndrwxrwxrwx  13 root root  4096 Oct 24  2024 docs\ndrwxrwxrwx   2 root root  4096 Oct 24  2024 extras\ndrwxrwxrwx   5 root root  4096 Oct 24  2024 js_tests\n-rw-r--r--   1 root root   347 Oct 24  2024 package.json\ndrwxrwxrwx   2 root root  4096 Oct 24  2024 scripts\n-rw-r--r--   1 root root  2121 Oct 24  2024 setup.cfg\n-rw-r--r--   1 root root  2368 Oct 24  2024 setup.py\ndrwxrwxrwx 212 root root 12288 Oct 24  2024 tests\n-rw-r--r--   1 root root  1535 Oct 24  2024 tox.ini\n</output>",
+      "extra": {
+        "raw_output": "main\ntotal 180\ndrwxrwxrwx   1 root root  4096 Oct 24  2024 .\ndrwxr-xr-x   1 root root  4096 Jul  1 17:53 ..\n-rw-r--r--   1 root root   782 Oct 24  2024 .editorconfig\n-rw-r--r--   1 root root    86 Oct 24  2024 .eslintignore\n-rw-r--r--   1 root root  1165 Oct 24  2024 .eslintrc\ndrwxrwxrwx   1 root root  4096 Jul  1 17:53 .git\n-rw-r--r--   1 root root   297 Oct 24  2024 .gitattributes\n-rw-r--r--   1 root root   353 Oct 24  2024 .gitignore\n-rw-r--r--   1 root root   164 Oct 24  2024 .hgignore\ndrwxrwxrwx   2 root root  4096 Oct 24  2024 .tx\n-rw-r--r--   1 root root 37001 Oct 24  2024 AUTHORS\n-rw-r--r--   1 root root  1115 Oct 24  2024 CONTRIBUTING.rst\ndrwxr-xr-x   2 root root  4096 Oct 24  2024 Django.egg-info\n-rw-r--r--   1 root root    51 Oct 24  2024 FUNDING.yml\n-rw-r--r--   1 root root   353 Oct 24  2024 Gruntfile.js\n-rw-r--r--   1 root root   236 Oct 24  2024 INSTALL\n-rw-r--r--   1 root root  1552 Oct 24  2024 LICENSE\n-rw-r--r--   1 root root 13221 Oct 24  2024 LICENSE.python\n-rw-r--r--   1 root root   307 Oct 24  2024 MANIFEST.in\n-rw-r--r--   1 root root  1900 Oct 24  2024 README.rst\ndrwxrwxrwx  19 root root  4096 Oct 24  2024 django\ndrwxrwxrwx  13 root root  4096 Oct 24  2024 docs\ndrwxrwxrwx   2 root root  4096 Oct 24  2024 extras\ndrwxrwxrwx   5 root root  4096 Oct 24  2024 js_tests\n-rw-r--r--   1 root root   347 Oct 24  2024 package.json\ndrwxrwxrwx   2 root root  4096 Oct 24  2024 scripts\n-rw-r--r--   1 root root  2121 Oct 24  2024 setup.cfg\n-rw-r--r--   1 root root  2368 Oct 24  2024 setup.py\ndrwxrwxrwx 212 root root 12288 Oct 24  2024 tests\n-rw-r--r--   1 root root  1535 Oct 24  2024 tox.ini\n",
+        "returncode": 0,
+        "timestamp": 1782928391.583478,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_RzAEA8QzzUZ4ZaUJHlFYeQn1",
+      "role": "tool"
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndjango/db/models/enums.py:9:    \"\"\"A metaclass for creating a enum choices.\"\"\"\ndjango/db/models/enums.py:32:        # label in the choices.\ndjango/db/models/enums.py:49:    def choices(cls):\ndjango/db/models/enums.py:55:        return [label for _, label in cls.choices]\ndjango/db/models/enums.py:59:        return [value for value, _ in cls.choices]\ndjango/db/models/enums.py:63:    \"\"\"Class for creating enumerated choices.\"\"\"\ndjango/db/models/enums.py:74:    \"\"\"Class for creating enumerated integer choices.\"\"\"\ndjango/db/models/enums.py:79:    \"\"\"Class for creating enumerated string choices.\"\"\"\ndjango/db/models/query.py:957:        This exists to support framework features such as 'limit_choices_to',\ndjango/db/models/sql/compiler.py:790:        def _get_field_choices():\ndjango/db/models/sql/compiler.py:791:            direct_choices = (f.name for f in opts.fields if f.is_relation)\ndjango/db/models/sql/compiler.py:792:            reverse_choices = (\ndjango/db/models/sql/compiler.py:796:            return chain(direct_choices, reverse_choices, self.query._filtered_relations)\ndjango/db/models/sql/compiler.py:833:                                \", \".join(_get_field_choices()) or '(none)',\ndjango/db/models/sql/compiler.py:953:                        ', '.join(_get_field_choices()) or '(none)',\ndjango/db/models/sql/compiler.py:978:        def _get_field_choices():\ndjango/db/models/sql/compiler.py:1045:                    ', '.join(_get_field_choices()),\ndjango/db/models/fields/related.py:322:        if self.remote_field.limit_choices_to:\ndjango/db/models/fields/related.py:323:            kwargs['limit_choices_to'] = self.remote_field.limit_choices_to\ndjango/db/models/fields/related.py:390:    def get_limit_choices_to(self):\ndjango/db/models/fields/related.py:392:        Return ``limit_choices_to`` for this model field.\ndjango/db/models/fields/related.py:397:        if callable(self.remote_field.limit_choices_to):\ndjango/db/models/fields/related.py:398:            return self.remote_field.limit_choices_to()\ndjango/db/models/fields/related.py:399:        return self.remote_field.limit_choices_to\ndjango/db/models/fields/related.py:403:        Pass ``limit_choices_to`` to the field being constructed.\ndjango/db/models/fields/related.py:414:            limit_choices_to = self.remote_field.limit_choices_to\ndjango/db/models/fields/related.py:416:                'limit_choices_to': limit_choices_to,\ndjango/db/models/fields/related.py:461:                 related_query_name=None, limit_choices_to=None, parent_link=False,\ndjango/db/models/fields/related.py:469:                limit_choices_to=limit_choices_to,\ndjango/db/models/fields/related.py:743:            # While 'limit_choices_to' might be a callable, simply pass\ndjango/db/models/fields/related.py:746:            if self.remote_field.limit_choices_to:\ndjango/db/models/fields/related.py:747:                cls._meta.related_fkey_lookups.append(self.remote_field.limit_choices_to)\ndjango/db/models/fields/related.py:783:                 limit_choices_to=None, parent_link=False, to_field=None,\ndjango/db/models/fields/related.py:807:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/related.py:907:        qs = qs.complex_filter(self.get_limit_choices_to())\ndjango/db/models/fields/related.py:1112:                 limit_choices_to=None, symmetrical=None, through=None,\ndjango/db/models/fields/related.py:1136:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/related.py:1189:        if (self.remote_field.limit_choices_to and self.remote_field.through and\ndjango/db/models/fields/related.py:1193:                    'limit_choices_to has no effect on ManyToManyField '\ndjango/db/models/fields/__init__.py:51:# of most \"choices\" lists.\ndjango/db/models/fields/__init__.py:135:                 unique_for_year=None, choices=None, help_text='', db_column=None,\ndjango/db/models/fields/__init__.py:152:        if isinstance(choices, collections.abc.Iterator):\ndjango/db/models/fields/__init__.py:153:            choices = list(choices)\ndjango/db/models/fields/__init__.py:154:        self.choices = choices\ndjango/db/models/fields/__init__.py:200:            *self._check_choices(),\ndjango/db/models/fields/__init__.py:241:    def _choices_is_value(cls, value):\ndjango/db/models/fields/__init__.py:244:    def _check_choices(self):\ndjango/db/models/fields/__init__.py:245:        if not self.choices:\ndjango/db/models/fields/__init__.py:248:        if not is_iterable(self.choices) or isinstance(self.choices, str):\ndjango/db/models/fields/__init__.py:251:                    \"'choices' must be an iterable (e.g., a list or tuple).\",\ndjango/db/models/fields/__init__.py:259:        for choices_group in self.choices:\ndjango/db/models/fields/__init__.py:261:                group_name, group_choices = choices_group\ndjango/db/models/fields/__init__.py:267:                    self._choices_is_value(value) and self._choices_is_value(human_name)\ndjango/db/models/fields/__init__.py:268:                    for value, human_name in group_choices\ndjango/db/models/fields/__init__.py:271:                if self.max_length is not None and group_choices:\ndjango/db/models/fields/__init__.py:274:                        *(len(value) for value, _ in group_choices if isinstance(value, str)),\ndjango/db/models/fields/__init__.py:277:                # No groups, choices in the form [value, display]\ndjango/db/models/fields/__init__.py:278:                value, human_name = group_name, group_choices\ndjango/db/models/fields/__init__.py:279:                if not self._choices_is_value(value) or not self._choices_is_value(human_name):\ndjango/db/models/fields/__init__.py:284:            # Special case: choices=['ab']\ndjango/db/models/fields/__init__.py:285:            if isinstance(choices_group, str):\ndjango/db/models/fields/__init__.py:292:                        \"in 'choices' (%d characters).\" % choice_max_length,\ndjango/db/models/fields/__init__.py:301:                \"'choices' must be an iterable containing \"\ndjango/db/models/fields/__init__.py:462:            \"choices\": None,\ndjango/db/models/fields/__init__.py:477:        equals_comparison = {\"choices\", \"validators\"}\ndjango/db/models/fields/__init__.py:480:            # Unroll anything iterable for choices into a concrete list\ndjango/db/models/fields/__init__.py:481:            if name == \"choices\" and isinstance(value, collections.abc.Iterable):\ndjango/db/models/fields/__init__.py:617:        if self.choices is not None and value not in self.empty_values:\ndjango/db/models/fields/__init__.py:618:            for option_key, option_value in self.choices:\ndjango/db/models/fields/__init__.py:766:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:835:    def get_choices(self, include_blank=True, blank_choice=BLANK_CHOICE_DASH, limit_choices_to=None, ordering=()):\ndjango/db/models/fields/__init__.py:837:        Return choices with a default blank choices included, for use\ndjango/db/models/fields/__init__.py:838:        as <select> choices for this field.\ndjango/db/models/fields/__init__.py:840:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:841:            choices = list(self.choices)\ndjango/db/models/fields/__init__.py:843:                blank_defined = any(choice in ('', None) for choice, _ in self.flatchoices)\ndjango/db/models/fields/__init__.py:845:                    choices = blank_choice + choices\ndjango/db/models/fields/__init__.py:846:            return choices\ndjango/db/models/fields/__init__.py:848:        limit_choices_to = limit_choices_to or self.get_limit_choices_to()\ndjango/db/models/fields/__init__.py:854:        qs = rel_model._default_manager.complex_filter(limit_choices_to)\ndjango/db/models/fields/__init__.py:868:    def _get_flatchoices(self):\ndjango/db/models/fields/__init__.py:869:        \"\"\"Flattened version of choices tuple.\"\"\"\ndjango/db/models/fields/__init__.py:870:        if self.choices is None:\ndjango/db/models/fields/__init__.py:873:        for choice, value in self.choices:\ndjango/db/models/fields/__init__.py:879:    flatchoices = property(_get_flatchoices)\ndjango/db/models/fields/__init__.py:884:    def formfield(self, form_class=None, choices_form_class=None, **kwargs):\ndjango/db/models/fields/__init__.py:897:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:898:            # Fields with choices get special treatment.\ndjango/db/models/fields/__init__.py:901:            defaults['choices'] = self.get_choices(include_blank=include_blank)\ndjango/db/models/fields/__init__.py:905:            if choices_form_class is not None:\ndjango/db/models/fields/__init__.py:906:                form_class = choices_form_class\ndjango/db/models/fields/__init__.py:913:                if k not in ('coerce', 'empty_value', 'choices', 'required',\ndjango/db/models/fields/__init__.py:961:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:963:            defaults = {'choices': self.get_choices(include_blank=include_blank)}\ndjango/db/models/fields/__init__.py:967:            # different from the choices case (\"must select some value\").\ndjango/db/models/fields/__init__.py:2058:            **({} if self.choices is not None else {'widget': forms.Textarea}),\ndjango/db/models/fields/reverse_related.py:38:                 limit_choices_to=None, parent_link=False, on_delete=None):\ndjango/db/models/fields/reverse_related.py:43:        self.limit_choices_to = {} if limit_choices_to is None else limit_choices_to\ndjango/db/models/fields/reverse_related.py:117:    def get_choices(\ndjango/db/models/fields/reverse_related.py:119:        limit_choices_to=None, ordering=(),\ndjango/db/models/fields/reverse_related.py:122:        Return choices with a default blank choices included, for use\ndjango/db/models/fields/reverse_related.py:123:        as <select> choices for this field.\ndjango/db/models/fields/reverse_related.py:125:        Analog of django.db.models.fields.Field.get_choices(), provided\ndjango/db/models/fields/reverse_related.py:128:        limit_choices_to = limit_choices_to or self.limit_choices_to\ndjango/db/models/fields/reverse_related.py:129:        qs = self.related_model._default_manager.complex_filter(limit_choices_to)\ndjango/db/models/fields/reverse_related.py:200:                 limit_choices_to=None, parent_link=False, on_delete=None):\ndjango/db/models/fields/reverse_related.py:205:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/reverse_related.py:239:                 limit_choices_to=None, parent_link=False, on_delete=None):\ndjango/db/models/fields/reverse_related.py:244:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/reverse_related.py:261:                 limit_choices_to=None, symmetrical=True, through=None,\ndjango/db/models/fields/reverse_related.py:267:            limit_choices_to=limit_choices_to,\ndjango/db/models/base.py:946:    def _get_FIELD_display(self, field):\ndjango/db/models/base.py:948:        choices_dict = dict(make_hashable(field.flatchoices))\ndjango/db/models/base.py:950:        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\ndjango/db/models/options.py:123:        # List of all lookups defined in ForeignKey 'limit_choices_to' options\n</output>",
+      "extra": {
+        "raw_output": "django/db/models/enums.py:9:    \"\"\"A metaclass for creating a enum choices.\"\"\"\ndjango/db/models/enums.py:32:        # label in the choices.\ndjango/db/models/enums.py:49:    def choices(cls):\ndjango/db/models/enums.py:55:        return [label for _, label in cls.choices]\ndjango/db/models/enums.py:59:        return [value for value, _ in cls.choices]\ndjango/db/models/enums.py:63:    \"\"\"Class for creating enumerated choices.\"\"\"\ndjango/db/models/enums.py:74:    \"\"\"Class for creating enumerated integer choices.\"\"\"\ndjango/db/models/enums.py:79:    \"\"\"Class for creating enumerated string choices.\"\"\"\ndjango/db/models/query.py:957:        This exists to support framework features such as 'limit_choices_to',\ndjango/db/models/sql/compiler.py:790:        def _get_field_choices():\ndjango/db/models/sql/compiler.py:791:            direct_choices = (f.name for f in opts.fields if f.is_relation)\ndjango/db/models/sql/compiler.py:792:            reverse_choices = (\ndjango/db/models/sql/compiler.py:796:            return chain(direct_choices, reverse_choices, self.query._filtered_relations)\ndjango/db/models/sql/compiler.py:833:                                \", \".join(_get_field_choices()) or '(none)',\ndjango/db/models/sql/compiler.py:953:                        ', '.join(_get_field_choices()) or '(none)',\ndjango/db/models/sql/compiler.py:978:        def _get_field_choices():\ndjango/db/models/sql/compiler.py:1045:                    ', '.join(_get_field_choices()),\ndjango/db/models/fields/related.py:322:        if self.remote_field.limit_choices_to:\ndjango/db/models/fields/related.py:323:            kwargs['limit_choices_to'] = self.remote_field.limit_choices_to\ndjango/db/models/fields/related.py:390:    def get_limit_choices_to(self):\ndjango/db/models/fields/related.py:392:        Return ``limit_choices_to`` for this model field.\ndjango/db/models/fields/related.py:397:        if callable(self.remote_field.limit_choices_to):\ndjango/db/models/fields/related.py:398:            return self.remote_field.limit_choices_to()\ndjango/db/models/fields/related.py:399:        return self.remote_field.limit_choices_to\ndjango/db/models/fields/related.py:403:        Pass ``limit_choices_to`` to the field being constructed.\ndjango/db/models/fields/related.py:414:            limit_choices_to = self.remote_field.limit_choices_to\ndjango/db/models/fields/related.py:416:                'limit_choices_to': limit_choices_to,\ndjango/db/models/fields/related.py:461:                 related_query_name=None, limit_choices_to=None, parent_link=False,\ndjango/db/models/fields/related.py:469:                limit_choices_to=limit_choices_to,\ndjango/db/models/fields/related.py:743:            # While 'limit_choices_to' might be a callable, simply pass\ndjango/db/models/fields/related.py:746:            if self.remote_field.limit_choices_to:\ndjango/db/models/fields/related.py:747:                cls._meta.related_fkey_lookups.append(self.remote_field.limit_choices_to)\ndjango/db/models/fields/related.py:783:                 limit_choices_to=None, parent_link=False, to_field=None,\ndjango/db/models/fields/related.py:807:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/related.py:907:        qs = qs.complex_filter(self.get_limit_choices_to())\ndjango/db/models/fields/related.py:1112:                 limit_choices_to=None, symmetrical=None, through=None,\ndjango/db/models/fields/related.py:1136:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/related.py:1189:        if (self.remote_field.limit_choices_to and self.remote_field.through and\ndjango/db/models/fields/related.py:1193:                    'limit_choices_to has no effect on ManyToManyField '\ndjango/db/models/fields/__init__.py:51:# of most \"choices\" lists.\ndjango/db/models/fields/__init__.py:135:                 unique_for_year=None, choices=None, help_text='', db_column=None,\ndjango/db/models/fields/__init__.py:152:        if isinstance(choices, collections.abc.Iterator):\ndjango/db/models/fields/__init__.py:153:            choices = list(choices)\ndjango/db/models/fields/__init__.py:154:        self.choices = choices\ndjango/db/models/fields/__init__.py:200:            *self._check_choices(),\ndjango/db/models/fields/__init__.py:241:    def _choices_is_value(cls, value):\ndjango/db/models/fields/__init__.py:244:    def _check_choices(self):\ndjango/db/models/fields/__init__.py:245:        if not self.choices:\ndjango/db/models/fields/__init__.py:248:        if not is_iterable(self.choices) or isinstance(self.choices, str):\ndjango/db/models/fields/__init__.py:251:                    \"'choices' must be an iterable (e.g., a list or tuple).\",\ndjango/db/models/fields/__init__.py:259:        for choices_group in self.choices:\ndjango/db/models/fields/__init__.py:261:                group_name, group_choices = choices_group\ndjango/db/models/fields/__init__.py:267:                    self._choices_is_value(value) and self._choices_is_value(human_name)\ndjango/db/models/fields/__init__.py:268:                    for value, human_name in group_choices\ndjango/db/models/fields/__init__.py:271:                if self.max_length is not None and group_choices:\ndjango/db/models/fields/__init__.py:274:                        *(len(value) for value, _ in group_choices if isinstance(value, str)),\ndjango/db/models/fields/__init__.py:277:                # No groups, choices in the form [value, display]\ndjango/db/models/fields/__init__.py:278:                value, human_name = group_name, group_choices\ndjango/db/models/fields/__init__.py:279:                if not self._choices_is_value(value) or not self._choices_is_value(human_name):\ndjango/db/models/fields/__init__.py:284:            # Special case: choices=['ab']\ndjango/db/models/fields/__init__.py:285:            if isinstance(choices_group, str):\ndjango/db/models/fields/__init__.py:292:                        \"in 'choices' (%d characters).\" % choice_max_length,\ndjango/db/models/fields/__init__.py:301:                \"'choices' must be an iterable containing \"\ndjango/db/models/fields/__init__.py:462:            \"choices\": None,\ndjango/db/models/fields/__init__.py:477:        equals_comparison = {\"choices\", \"validators\"}\ndjango/db/models/fields/__init__.py:480:            # Unroll anything iterable for choices into a concrete list\ndjango/db/models/fields/__init__.py:481:            if name == \"choices\" and isinstance(value, collections.abc.Iterable):\ndjango/db/models/fields/__init__.py:617:        if self.choices is not None and value not in self.empty_values:\ndjango/db/models/fields/__init__.py:618:            for option_key, option_value in self.choices:\ndjango/db/models/fields/__init__.py:766:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:835:    def get_choices(self, include_blank=True, blank_choice=BLANK_CHOICE_DASH, limit_choices_to=None, ordering=()):\ndjango/db/models/fields/__init__.py:837:        Return choices with a default blank choices included, for use\ndjango/db/models/fields/__init__.py:838:        as <select> choices for this field.\ndjango/db/models/fields/__init__.py:840:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:841:            choices = list(self.choices)\ndjango/db/models/fields/__init__.py:843:                blank_defined = any(choice in ('', None) for choice, _ in self.flatchoices)\ndjango/db/models/fields/__init__.py:845:                    choices = blank_choice + choices\ndjango/db/models/fields/__init__.py:846:            return choices\ndjango/db/models/fields/__init__.py:848:        limit_choices_to = limit_choices_to or self.get_limit_choices_to()\ndjango/db/models/fields/__init__.py:854:        qs = rel_model._default_manager.complex_filter(limit_choices_to)\ndjango/db/models/fields/__init__.py:868:    def _get_flatchoices(self):\ndjango/db/models/fields/__init__.py:869:        \"\"\"Flattened version of choices tuple.\"\"\"\ndjango/db/models/fields/__init__.py:870:        if self.choices is None:\ndjango/db/models/fields/__init__.py:873:        for choice, value in self.choices:\ndjango/db/models/fields/__init__.py:879:    flatchoices = property(_get_flatchoices)\ndjango/db/models/fields/__init__.py:884:    def formfield(self, form_class=None, choices_form_class=None, **kwargs):\ndjango/db/models/fields/__init__.py:897:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:898:            # Fields with choices get special treatment.\ndjango/db/models/fields/__init__.py:901:            defaults['choices'] = self.get_choices(include_blank=include_blank)\ndjango/db/models/fields/__init__.py:905:            if choices_form_class is not None:\ndjango/db/models/fields/__init__.py:906:                form_class = choices_form_class\ndjango/db/models/fields/__init__.py:913:                if k not in ('coerce', 'empty_value', 'choices', 'required',\ndjango/db/models/fields/__init__.py:961:        if self.choices is not None:\ndjango/db/models/fields/__init__.py:963:            defaults = {'choices': self.get_choices(include_blank=include_blank)}\ndjango/db/models/fields/__init__.py:967:            # different from the choices case (\"must select some value\").\ndjango/db/models/fields/__init__.py:2058:            **({} if self.choices is not None else {'widget': forms.Textarea}),\ndjango/db/models/fields/reverse_related.py:38:                 limit_choices_to=None, parent_link=False, on_delete=None):\ndjango/db/models/fields/reverse_related.py:43:        self.limit_choices_to = {} if limit_choices_to is None else limit_choices_to\ndjango/db/models/fields/reverse_related.py:117:    def get_choices(\ndjango/db/models/fields/reverse_related.py:119:        limit_choices_to=None, ordering=(),\ndjango/db/models/fields/reverse_related.py:122:        Return choices with a default blank choices included, for use\ndjango/db/models/fields/reverse_related.py:123:        as <select> choices for this field.\ndjango/db/models/fields/reverse_related.py:125:        Analog of django.db.models.fields.Field.get_choices(), provided\ndjango/db/models/fields/reverse_related.py:128:        limit_choices_to = limit_choices_to or self.limit_choices_to\ndjango/db/models/fields/reverse_related.py:129:        qs = self.related_model._default_manager.complex_filter(limit_choices_to)\ndjango/db/models/fields/reverse_related.py:200:                 limit_choices_to=None, parent_link=False, on_delete=None):\ndjango/db/models/fields/reverse_related.py:205:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/reverse_related.py:239:                 limit_choices_to=None, parent_link=False, on_delete=None):\ndjango/db/models/fields/reverse_related.py:244:            limit_choices_to=limit_choices_to,\ndjango/db/models/fields/reverse_related.py:261:                 limit_choices_to=None, symmetrical=True, through=None,\ndjango/db/models/fields/reverse_related.py:267:            limit_choices_to=limit_choices_to,\ndjango/db/models/base.py:946:    def _get_FIELD_display(self, field):\ndjango/db/models/base.py:948:        choices_dict = dict(make_hashable(field.flatchoices))\ndjango/db/models/base.py:950:        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\ndjango/db/models/options.py:123:        # List of all lookups defined in ForeignKey 'limit_choices_to' options\n",
+        "returncode": 0,
+        "timestamp": 1782928391.583852,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_ZzvP6vBRmu7jRbJGUIi38hZU",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && sed -n '930,965p' django/db/models/base.py && sed -n '430,520p' django/db/models/fields/__init__.py\"}",
+            "name": "bash"
+          },
+          "id": "call_FgVgrzlu9hqq4NXDmEIIoNml",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && sed -n '930,965p' django/db/models/base.py && sed -n '430,520p' django/db/models/fields/__init__.py",
+            "tool_call_id": "call_FgVgrzlu9hqq4NXDmEIIoNml"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPT6bpTKnWO72rQAS8xIonYJPBj",
+          "created": 1782928391,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && sed -n '930,965p' django/db/models/base.py && sed -n '430,520p' django/db/models/fields/__init__.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_FgVgrzlu9hqq4NXDmEIIoNml",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 54,
+            "prompt_tokens": 4269,
+            "total_tokens": 4323,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 0
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0034447500000000003,
+        "timestamp": 1782928392.3934422
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n            using=using, raw=raw,\n        )\n\n    def delete(self, using=None, keep_parents=False):\n        using = using or router.db_for_write(self.__class__, instance=self)\n        assert self.pk is not None, (\n            \"%s object can't be deleted because its %s attribute is set to None.\" %\n            (self._meta.object_name, self._meta.pk.attname)\n        )\n\n        collector = Collector(using=using)\n        collector.collect([self], keep_parents=keep_parents)\n        return collector.delete()\n\n    delete.alters_data = True\n\n    def _get_FIELD_display(self, field):\n        value = getattr(self, field.attname)\n        choices_dict = dict(make_hashable(field.flatchoices))\n        # force_str() to coerce lazy strings.\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n\n    def _get_next_or_previous_by_FIELD(self, field, is_next, **kwargs):\n        if not self.pk:\n            raise ValueError(\"get_next/get_previous cannot be used on unsaved objects.\")\n        op = 'gt' if is_next else 'lt'\n        order = '' if is_next else '-'\n        param = getattr(self, field.attname)\n        q = Q(**{'%s__%s' % (field.name, op): param})\n        q = q | Q(**{field.name: param, 'pk__%s' % op: self.pk})\n        qs = self.__class__._default_manager.using(self._state.db).filter(**kwargs).filter(q).order_by(\n            '%s%s' % (order, field.name), '%spk' % order\n        )\n        try:\n            return qs[0]\n        except IndexError:\n           dict\n         * UUID\n         * datetime.datetime (naive), datetime.date\n         * top-level classes, top-level functions - will be referenced by their\n           full import path\n         * Storage instances - these have their own deconstruct() method\n\n        This is because the values here must be serialized into a text format\n        (possibly new Python code, possibly JSON) and these are the only types\n        with encoding handlers defined.\n\n        There's no need to return the exact way the field was instantiated this\n        time, just ensure that the resulting field is the same - prefer keyword\n        arguments over positional ones, and omit parameters with their default\n        values.\n        \"\"\"\n        # Short-form way of fetching all the default parameters\n        keywords = {}\n        possibles = {\n            \"verbose_name\": None,\n            \"primary_key\": False,\n            \"max_length\": None,\n            \"unique\": False,\n            \"blank\": False,\n            \"null\": False,\n            \"db_index\": False,\n            \"default\": NOT_PROVIDED,\n            \"editable\": True,\n            \"serialize\": True,\n            \"unique_for_date\": None,\n            \"unique_for_month\": None,\n            \"unique_for_year\": None,\n            \"choices\": None,\n            \"help_text\": '',\n            \"db_column\": None,\n            \"db_tablespace\": None,\n            \"auto_created\": False,\n            \"validators\": [],\n            \"error_messages\": None,\n        }\n        attr_overrides = {\n            \"unique\": \"_unique\",\n            \"error_messages\": \"_error_messages\",\n            \"validators\": \"_validators\",\n            \"verbose_name\": \"_verbose_name\",\n            \"db_tablespace\": \"_db_tablespace\",\n        }\n        equals_comparison = {\"choices\", \"validators\"}\n        for name, default in possibles.items():\n            value = getattr(self, attr_overrides.get(name, name))\n            # Unroll anything iterable for choices into a concrete list\n            if name == \"choices\" and isinstance(value, collections.abc.Iterable):\n                value = list(value)\n            # Do correct kind of comparison\n            if name in equals_comparison:\n                if value != default:\n                    keywords[name] = value\n            else:\n                if value is not default:\n                    keywords[name] = value\n        # Work out path - we shorten it for known Django core fields\n        path = \"%s.%s\" % (self.__class__.__module__, self.__class__.__qualname__)\n        if path.startswith(\"django.db.models.fields.related\"):\n            path = path.replace(\"django.db.models.fields.related\", \"django.db.models\")\n        elif path.startswith(\"django.db.models.fields.files\"):\n            path = path.replace(\"django.db.models.fields.files\", \"django.db.models\")\n        elif path.startswith(\"django.db.models.fields.proxy\"):\n            path = path.replace(\"django.db.models.fields.proxy\", \"django.db.models\")\n        elif path.startswith(\"django.db.models.fields\"):\n            path = path.replace(\"django.db.models.fields\", \"django.db.models\")\n        # Return basic info - other fields should override this.\n        return (self.name, path, [], keywords)\n\n    def clone(self):\n        \"\"\"\n        Uses deconstruct() to clone a new copy of this Field.\n        Will not preserve any class attachments/attribute names.\n        \"\"\"\n        name, path, args, kwargs = self.deconstruct()\n        return self.__class__(*args, **kwargs)\n\n    def __eq__(self, other):\n        # Needed for @total_ordering\n        if isinstance(other, Field):\n            return self.creation_counter == other.creation_counter\n        return NotImplemented\n\n    def __lt__(self, other):\n        # This is needed because bisect does not take a comparison function.\n        if isinstance(other, Field):\n            return self.creation_counter < other.creation_counter\n</output>",
+      "extra": {
+        "raw_output": "            using=using, raw=raw,\n        )\n\n    def delete(self, using=None, keep_parents=False):\n        using = using or router.db_for_write(self.__class__, instance=self)\n        assert self.pk is not None, (\n            \"%s object can't be deleted because its %s attribute is set to None.\" %\n            (self._meta.object_name, self._meta.pk.attname)\n        )\n\n        collector = Collector(using=using)\n        collector.collect([self], keep_parents=keep_parents)\n        return collector.delete()\n\n    delete.alters_data = True\n\n    def _get_FIELD_display(self, field):\n        value = getattr(self, field.attname)\n        choices_dict = dict(make_hashable(field.flatchoices))\n        # force_str() to coerce lazy strings.\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n\n    def _get_next_or_previous_by_FIELD(self, field, is_next, **kwargs):\n        if not self.pk:\n            raise ValueError(\"get_next/get_previous cannot be used on unsaved objects.\")\n        op = 'gt' if is_next else 'lt'\n        order = '' if is_next else '-'\n        param = getattr(self, field.attname)\n        q = Q(**{'%s__%s' % (field.name, op): param})\n        q = q | Q(**{field.name: param, 'pk__%s' % op: self.pk})\n        qs = self.__class__._default_manager.using(self._state.db).filter(**kwargs).filter(q).order_by(\n            '%s%s' % (order, field.name), '%spk' % order\n        )\n        try:\n            return qs[0]\n        except IndexError:\n           dict\n         * UUID\n         * datetime.datetime (naive), datetime.date\n         * top-level classes, top-level functions - will be referenced by their\n           full import path\n         * Storage instances - these have their own deconstruct() method\n\n        This is because the values here must be serialized into a text format\n        (possibly new Python code, possibly JSON) and these are the only types\n        with encoding handlers defined.\n\n        There's no need to return the exact way the field was instantiated this\n        time, just ensure that the resulting field is the same - prefer keyword\n        arguments over positional ones, and omit parameters with their default\n        values.\n        \"\"\"\n        # Short-form way of fetching all the default parameters\n        keywords = {}\n        possibles = {\n            \"verbose_name\": None,\n            \"primary_key\": False,\n            \"max_length\": None,\n            \"unique\": False,\n            \"blank\": False,\n            \"null\": False,\n            \"db_index\": False,\n            \"default\": NOT_PROVIDED,\n            \"editable\": True,\n            \"serialize\": True,\n            \"unique_for_date\": None,\n            \"unique_for_month\": None,\n            \"unique_for_year\": None,\n            \"choices\": None,\n            \"help_text\": '',\n            \"db_column\": None,\n            \"db_tablespace\": None,\n            \"auto_created\": False,\n            \"validators\": [],\n            \"error_messages\": None,\n        }\n        attr_overrides = {\n            \"unique\": \"_unique\",\n            \"error_messages\": \"_error_messages\",\n            \"validators\": \"_validators\",\n            \"verbose_name\": \"_verbose_name\",\n            \"db_tablespace\": \"_db_tablespace\",\n        }\n        equals_comparison = {\"choices\", \"validators\"}\n        for name, default in possibles.items():\n            value = getattr(self, attr_overrides.get(name, name))\n            # Unroll anything iterable for choices into a concrete list\n            if name == \"choices\" and isinstance(value, collections.abc.Iterable):\n                value = list(value)\n            # Do correct kind of comparison\n            if name in equals_comparison:\n                if value != default:\n                    keywords[name] = value\n            else:\n                if value is not default:\n                    keywords[name] = value\n        # Work out path - we shorten it for known Django core fields\n        path = \"%s.%s\" % (self.__class__.__module__, self.__class__.__qualname__)\n        if path.startswith(\"django.db.models.fields.related\"):\n            path = path.replace(\"django.db.models.fields.related\", \"django.db.models\")\n        elif path.startswith(\"django.db.models.fields.files\"):\n            path = path.replace(\"django.db.models.fields.files\", \"django.db.models\")\n        elif path.startswith(\"django.db.models.fields.proxy\"):\n            path = path.replace(\"django.db.models.fields.proxy\", \"django.db.models\")\n        elif path.startswith(\"django.db.models.fields\"):\n            path = path.replace(\"django.db.models.fields\", \"django.db.models\")\n        # Return basic info - other fields should override this.\n        return (self.name, path, [], keywords)\n\n    def clone(self):\n        \"\"\"\n        Uses deconstruct() to clone a new copy of this Field.\n        Will not preserve any class attachments/attribute names.\n        \"\"\"\n        name, path, args, kwargs = self.deconstruct()\n        return self.__class__(*args, **kwargs)\n\n    def __eq__(self, other):\n        # Needed for @total_ordering\n        if isinstance(other, Field):\n            return self.creation_counter == other.creation_counter\n        return NotImplemented\n\n    def __lt__(self, other):\n        # This is needed because bisect does not take a comparison function.\n        if isinstance(other, Field):\n            return self.creation_counter < other.creation_counter\n",
+        "returncode": 0,
+        "timestamp": 1782928392.6408808,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_FgVgrzlu9hqq4NXDmEIIoNml",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && grep -R \\\"flatchoices\\\" -n tests | head -50 && grep -R \\\"get_.*_display\\\" -n tests/model_fields | head -50\"}",
+            "name": "bash"
+          },
+          "id": "call_q0NJlSUIpxfnzjRlqnYIp8dG",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && grep -R \"flatchoices\" -n tests | head -50 && grep -R \"get_.*_display\" -n tests/model_fields | head -50",
+            "tool_call_id": "call_q0NJlSUIpxfnzjRlqnYIp8dG"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPUdYe7lliQkErO7Bjnw7WgMDXj",
+          "created": 1782928392,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && grep -R \\\"flatchoices\\\" -n tests | head -50 && grep -R \\\"get_.*_display\\\" -n tests/model_fields | head -50\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_q0NJlSUIpxfnzjRlqnYIp8dG",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 57,
+            "prompt_tokens": 5490,
+            "total_tokens": 5547,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 4224
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0015228000000000002,
+        "timestamp": 1782928393.547063
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ntests/model_fields/tests.py:122:    def test_flatchoices(self):\ntests/model_fields/tests.py:123:        self.assertEqual(self.no_choices.flatchoices, [])\ntests/model_fields/tests.py:124:        self.assertEqual(self.empty_choices.flatchoices, [])\ntests/model_fields/tests.py:125:        self.assertEqual(self.with_choices.flatchoices, [(1, 'A')])\ntests/model_fields/tests.py:54:        self.assertTrue(hasattr(instance, 'get_fieldname_display'))\ntests/model_fields/tests.py:55:        self.assertFalse(hasattr(instance, 'get_modelname_display'))\ntests/model_fields/tests.py:155:        get_choices() interacts with get_FIELD_display() to return the expected\ntests/model_fields/tests.py:158:        self.assertEqual(Whiz(c=1).get_c_display(), 'First')    # A nested value\ntests/model_fields/tests.py:159:        self.assertEqual(Whiz(c=0).get_c_display(), 'Other')    # A top level value\ntests/model_fields/tests.py:160:        self.assertEqual(Whiz(c=9).get_c_display(), 9)          # Invalid value\ntests/model_fields/tests.py:161:        self.assertIsNone(Whiz(c=None).get_c_display())         # Blank value\ntests/model_fields/tests.py:162:        self.assertEqual(Whiz(c='').get_c_display(), '')        # Empty value\ntests/model_fields/tests.py:163:        self.assertEqual(WhizDelayed(c=0).get_c_display(), 'Other')  # Delayed choices\ntests/model_fields/tests.py:165:    def test_get_FIELD_display_translated(self):\ntests/model_fields/tests.py:167:        val = Whiz(c=5).get_c_display()\ntests/model_fields/tests.py:175:            def get_foo_bar_display(self):\ntests/model_fields/tests.py:179:        self.assertEqual(f.get_foo_bar_display(), 'something')\n</output>",
+      "extra": {
+        "raw_output": "tests/model_fields/tests.py:122:    def test_flatchoices(self):\ntests/model_fields/tests.py:123:        self.assertEqual(self.no_choices.flatchoices, [])\ntests/model_fields/tests.py:124:        self.assertEqual(self.empty_choices.flatchoices, [])\ntests/model_fields/tests.py:125:        self.assertEqual(self.with_choices.flatchoices, [(1, 'A')])\ntests/model_fields/tests.py:54:        self.assertTrue(hasattr(instance, 'get_fieldname_display'))\ntests/model_fields/tests.py:55:        self.assertFalse(hasattr(instance, 'get_modelname_display'))\ntests/model_fields/tests.py:155:        get_choices() interacts with get_FIELD_display() to return the expected\ntests/model_fields/tests.py:158:        self.assertEqual(Whiz(c=1).get_c_display(), 'First')    # A nested value\ntests/model_fields/tests.py:159:        self.assertEqual(Whiz(c=0).get_c_display(), 'Other')    # A top level value\ntests/model_fields/tests.py:160:        self.assertEqual(Whiz(c=9).get_c_display(), 9)          # Invalid value\ntests/model_fields/tests.py:161:        self.assertIsNone(Whiz(c=None).get_c_display())         # Blank value\ntests/model_fields/tests.py:162:        self.assertEqual(Whiz(c='').get_c_display(), '')        # Empty value\ntests/model_fields/tests.py:163:        self.assertEqual(WhizDelayed(c=0).get_c_display(), 'Other')  # Delayed choices\ntests/model_fields/tests.py:165:    def test_get_FIELD_display_translated(self):\ntests/model_fields/tests.py:167:        val = Whiz(c=5).get_c_display()\ntests/model_fields/tests.py:175:            def get_foo_bar_display(self):\ntests/model_fields/tests.py:179:        self.assertEqual(f.get_foo_bar_display(), 'something')\n",
+        "returncode": 0,
+        "timestamp": 1782928393.995522,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_q0NJlSUIpxfnzjRlqnYIp8dG",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && sed -n '140,190p' tests/model_fields/tests.py\"}",
+            "name": "bash"
+          },
+          "id": "call_DbZgeR6GERn2o7A5hMiFQGlB",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && sed -n '140,190p' tests/model_fields/tests.py",
+            "tool_call_id": "call_DbZgeR6GERn2o7A5hMiFQGlB"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPWEuAeMbHbMuCrlXKQJehQdcXA",
+          "created": 1782928394,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && sed -n '140,190p' tests/model_fields/tests.py\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_DbZgeR6GERn2o7A5hMiFQGlB",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 35,
+            "prompt_tokens": 5988,
+            "total_tokens": 6023,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 5248
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0011061,
+        "timestamp": 1782928395.6228049
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\n        no_choices_formfield = self.no_choices.formfield()\n        self.assertIsInstance(no_choices_formfield, forms.IntegerField)\n        fields = (\n            self.empty_choices, self.with_choices, self.empty_choices_bool,\n            self.empty_choices_text,\n        )\n        for field in fields:\n            with self.subTest(field=field):\n                self.assertIsInstance(field.formfield(), forms.ChoiceField)\n\n\nclass GetFieldDisplayTests(SimpleTestCase):\n\n    def test_choices_and_field_display(self):\n        \"\"\"\n        get_choices() interacts with get_FIELD_display() to return the expected\n        values.\n        \"\"\"\n        self.assertEqual(Whiz(c=1).get_c_display(), 'First')    # A nested value\n        self.assertEqual(Whiz(c=0).get_c_display(), 'Other')    # A top level value\n        self.assertEqual(Whiz(c=9).get_c_display(), 9)          # Invalid value\n        self.assertIsNone(Whiz(c=None).get_c_display())         # Blank value\n        self.assertEqual(Whiz(c='').get_c_display(), '')        # Empty value\n        self.assertEqual(WhizDelayed(c=0).get_c_display(), 'Other')  # Delayed choices\n\n    def test_get_FIELD_display_translated(self):\n        \"\"\"A translated display value is coerced to str.\"\"\"\n        val = Whiz(c=5).get_c_display()\n        self.assertIsInstance(val, str)\n        self.assertEqual(val, 'translated')\n\n    def test_overriding_FIELD_display(self):\n        class FooBar(models.Model):\n            foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n\n            def get_foo_bar_display(self):\n                return 'something'\n\n        f = FooBar(foo_bar=1)\n        self.assertEqual(f.get_foo_bar_display(), 'something')\n\n    def test_iterator_choices(self):\n        \"\"\"\n        get_choices() works with Iterators.\n        \"\"\"\n        self.assertEqual(WhizIter(c=1).c, 1)          # A nested value\n        self.assertEqual(WhizIter(c=9).c, 9)          # Invalid value\n        self.assertIsNone(WhizIter(c=None).c)         # Blank value\n        self.assertEqual(WhizIter(c='').c, '')        # Empty value\n\n    def test_empty_iterator_choices(self):\n</output>",
+      "extra": {
+        "raw_output": "        no_choices_formfield = self.no_choices.formfield()\n        self.assertIsInstance(no_choices_formfield, forms.IntegerField)\n        fields = (\n            self.empty_choices, self.with_choices, self.empty_choices_bool,\n            self.empty_choices_text,\n        )\n        for field in fields:\n            with self.subTest(field=field):\n                self.assertIsInstance(field.formfield(), forms.ChoiceField)\n\n\nclass GetFieldDisplayTests(SimpleTestCase):\n\n    def test_choices_and_field_display(self):\n        \"\"\"\n        get_choices() interacts with get_FIELD_display() to return the expected\n        values.\n        \"\"\"\n        self.assertEqual(Whiz(c=1).get_c_display(), 'First')    # A nested value\n        self.assertEqual(Whiz(c=0).get_c_display(), 'Other')    # A top level value\n        self.assertEqual(Whiz(c=9).get_c_display(), 9)          # Invalid value\n        self.assertIsNone(Whiz(c=None).get_c_display())         # Blank value\n        self.assertEqual(Whiz(c='').get_c_display(), '')        # Empty value\n        self.assertEqual(WhizDelayed(c=0).get_c_display(), 'Other')  # Delayed choices\n\n    def test_get_FIELD_display_translated(self):\n        \"\"\"A translated display value is coerced to str.\"\"\"\n        val = Whiz(c=5).get_c_display()\n        self.assertIsInstance(val, str)\n        self.assertEqual(val, 'translated')\n\n    def test_overriding_FIELD_display(self):\n        class FooBar(models.Model):\n            foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n\n            def get_foo_bar_display(self):\n                return 'something'\n\n        f = FooBar(foo_bar=1)\n        self.assertEqual(f.get_foo_bar_display(), 'something')\n\n    def test_iterator_choices(self):\n        \"\"\"\n        get_choices() works with Iterators.\n        \"\"\"\n        self.assertEqual(WhizIter(c=1).c, 1)          # A nested value\n        self.assertEqual(WhizIter(c=9).c, 9)          # Invalid value\n        self.assertIsNone(WhizIter(c=None).c)         # Blank value\n        self.assertEqual(WhizIter(c='').c, '')        # Empty value\n\n    def test_empty_iterator_choices(self):\n",
+        "returncode": 0,
+        "timestamp": 1782928395.832265,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_DbZgeR6GERn2o7A5hMiFQGlB",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np=Path('django/db/models/base.py')\\ns=p.read_text()\\nold='''    def _get_FIELD_display(self, field):\\n        value = getattr(self, field.attname)\\n        choices_dict = dict(make_hashable(field.flatchoices))\\n        # force_str() to coerce lazy strings.\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\n'''\\nnew='''    def _get_FIELD_display(self, field):\\n        value = getattr(self, field.attname)\\n        # Use the field's current choices if available so inherited models that\\n        # override choices get the correct display value.\\n        choices = getattr(field, 'choices', None)\\n        if choices is None:\\n            choices = field.flatchoices\\n        choices_dict = dict(make_hashable(choices))\\n        # force_str() to coerce lazy strings.\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\n'''\\nif old not in s:\\n    raise SystemExit('old block not found')\\np.write_text(s.replace(old,new))\\n\\np=Path('tests/model_fields/tests.py')\\ns=p.read_text()\\nanchor='''    def test_get_FIELD_display_translated(self):\\n        \\\"\\\"\\\"A translated display value is coerced to str.\\\"\\\"\\\"\\n        val = Whiz(c=5).get_c_display()\\n        self.assertIsInstance(val, str)\\n        self.assertEqual(val, 'translated')\\n'''\\ninsert='''    def test_get_FIELD_display_inherited_choices(self):\\n        class Parent(models.Model):\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\")]\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\n\\n            class Meta:\\n                abstract = True\\n\\n        class Child(Parent):\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\"), (\\\"C\\\", \\\"output3\\\")]\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\n\\n        self.assertEqual(Child(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\n        self.assertEqual(Child(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\n        self.assertEqual(Child(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\n'''\\nif anchor not in s:\\n    raise SystemExit('anchor not found')\\np.write_text(s.replace(anchor, anchor+\\\"\\\\n\\\"+insert))\\nPY\\npython -m pytest tests/model_fields/tests.py -k \\\"get_FIELD_display\\\" -q\"}",
+            "name": "bash"
+          },
+          "id": "call_d1ImtOZv2AaGL9CYKkH4cDxB",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python - <<'PY'\nfrom pathlib import Path\np=Path('django/db/models/base.py')\ns=p.read_text()\nold='''    def _get_FIELD_display(self, field):\n        value = getattr(self, field.attname)\n        choices_dict = dict(make_hashable(field.flatchoices))\n        # force_str() to coerce lazy strings.\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n'''\nnew='''    def _get_FIELD_display(self, field):\n        value = getattr(self, field.attname)\n        # Use the field's current choices if available so inherited models that\n        # override choices get the correct display value.\n        choices = getattr(field, 'choices', None)\n        if choices is None:\n            choices = field.flatchoices\n        choices_dict = dict(make_hashable(choices))\n        # force_str() to coerce lazy strings.\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n'''\nif old not in s:\n    raise SystemExit('old block not found')\np.write_text(s.replace(old,new))\n\np=Path('tests/model_fields/tests.py')\ns=p.read_text()\nanchor='''    def test_get_FIELD_display_translated(self):\n        \"\"\"A translated display value is coerced to str.\"\"\"\n        val = Whiz(c=5).get_c_display()\n        self.assertIsInstance(val, str)\n        self.assertEqual(val, 'translated')\n'''\ninsert='''    def test_get_FIELD_display_inherited_choices(self):\n        class Parent(models.Model):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n            class Meta:\n                abstract = True\n\n        class Child(Parent):\n            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\n\n        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n'''\nif anchor not in s:\n    raise SystemExit('anchor not found')\np.write_text(s.replace(anchor, anchor+\"\\n\"+insert))\nPY\npython -m pytest tests/model_fields/tests.py -k \"get_FIELD_display\" -q",
+            "tool_call_id": "call_d1ImtOZv2AaGL9CYKkH4cDxB"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPY7Yh1Dkd0E8WI3NUom9GTipDL",
+          "created": 1782928396,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && python - <<'PY'\\nfrom pathlib import Path\\np=Path('django/db/models/base.py')\\ns=p.read_text()\\nold='''    def _get_FIELD_display(self, field):\\n        value = getattr(self, field.attname)\\n        choices_dict = dict(make_hashable(field.flatchoices))\\n        # force_str() to coerce lazy strings.\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\n'''\\nnew='''    def _get_FIELD_display(self, field):\\n        value = getattr(self, field.attname)\\n        # Use the field's current choices if available so inherited models that\\n        # override choices get the correct display value.\\n        choices = getattr(field, 'choices', None)\\n        if choices is None:\\n            choices = field.flatchoices\\n        choices_dict = dict(make_hashable(choices))\\n        # force_str() to coerce lazy strings.\\n        return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\\n'''\\nif old not in s:\\n    raise SystemExit('old block not found')\\np.write_text(s.replace(old,new))\\n\\np=Path('tests/model_fields/tests.py')\\ns=p.read_text()\\nanchor='''    def test_get_FIELD_display_translated(self):\\n        \\\"\\\"\\\"A translated display value is coerced to str.\\\"\\\"\\\"\\n        val = Whiz(c=5).get_c_display()\\n        self.assertIsInstance(val, str)\\n        self.assertEqual(val, 'translated')\\n'''\\ninsert='''    def test_get_FIELD_display_inherited_choices(self):\\n        class Parent(models.Model):\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\")]\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\n\\n            class Meta:\\n                abstract = True\\n\\n        class Child(Parent):\\n            foo_choice = [(\\\"A\\\", \\\"output1\\\"), (\\\"B\\\", \\\"output2\\\"), (\\\"C\\\", \\\"output3\\\")]\\n            field_foo = models.CharField(max_length=254, choices=foo_choice)\\n\\n        self.assertEqual(Child(field_foo=\\\"A\\\").get_field_foo_display(), \\\"output1\\\")\\n        self.assertEqual(Child(field_foo=\\\"B\\\").get_field_foo_display(), \\\"output2\\\")\\n        self.assertEqual(Child(field_foo=\\\"C\\\").get_field_foo_display(), \\\"output3\\\")\\n'''\\nif anchor not in s:\\n    raise SystemExit('anchor not found')\\np.write_text(s.replace(anchor, anchor+\\\"\\\\n\\\"+insert))\\nPY\\npython -m pytest tests/model_fields/tests.py -k \\\"get_FIELD_display\\\" -q\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_d1ImtOZv2AaGL9CYKkH4cDxB",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 642,
+            "prompt_tokens": 6548,
+            "total_tokens": 7190,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 5760
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.0039120000000000005,
+        "timestamp": 1782928399.62885
+      }
+    },
+    {
+      "content": "<returncode>1</returncode>\n<output>\n/opt/miniconda3/bin/python: No module named pytest\n</output>",
+      "extra": {
+        "raw_output": "/opt/miniconda3/bin/python: No module named pytest\n",
+        "returncode": 1,
+        "timestamp": 1782928400.122093,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_d1ImtOZv2AaGL9CYKkH4cDxB",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && python -m django test tests.model_fields.tests.GetFieldDisplayTests -v 2\"}",
+            "name": "bash"
+          },
+          "id": "call_WxjZJi5K5kmaDMLwcp70DH7V",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && python -m django test tests.model_fields.tests.GetFieldDisplayTests -v 2",
+            "tool_call_id": "call_WxjZJi5K5kmaDMLwcp70DH7V"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPcPqA8oX3enyHssUhiZJh8YqaD",
+          "created": 1782928400,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && python -m django test tests.model_fields.tests.GetFieldDisplayTests -v 2\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_WxjZJi5K5kmaDMLwcp70DH7V",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 38,
+            "prompt_tokens": 7229,
+            "total_tokens": 7267,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 6784
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00101355,
+        "timestamp": 1782928401.199589
+      }
+    },
+    {
+      "content": "<returncode>1</returncode>\n<output>\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/testbed/django/__main__.py\", line 6, in <module>\n    from django.core import management\n  File \"/testbed/django/core/management/__init__.py\", line 14, in <module>\n    from django.core.management.base import (\n  File \"/testbed/django/core/management/base.py\", line 11, in <module>\n    from django.core import checks\n  File \"/testbed/django/core/checks/__init__.py\", line 9, in <module>\n    import django.core.checks.database  # NOQA isort:skip\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/testbed/django/core/checks/database.py\", line 1, in <module>\n    from django.db import connections\n  File \"/testbed/django/db/__init__.py\", line 2, in <module>\n    from django.db.utils import (\n  File \"/testbed/django/db/utils.py\", line 5, in <module>\n    from asgiref.local import Local\nModuleNotFoundError: No module named 'asgiref'\n</output>",
+      "extra": {
+        "raw_output": "Traceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/testbed/django/__main__.py\", line 6, in <module>\n    from django.core import management\n  File \"/testbed/django/core/management/__init__.py\", line 14, in <module>\n    from django.core.management.base import (\n  File \"/testbed/django/core/management/base.py\", line 11, in <module>\n    from django.core import checks\n  File \"/testbed/django/core/checks/__init__.py\", line 9, in <module>\n    import django.core.checks.database  # NOQA isort:skip\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/testbed/django/core/checks/database.py\", line 1, in <module>\n    from django.db import connections\n  File \"/testbed/django/db/__init__.py\", line 2, in <module>\n    from django.db.utils import (\n  File \"/testbed/django/db/utils.py\", line 5, in <module>\n    from asgiref.local import Local\nModuleNotFoundError: No module named 'asgiref'\n",
+        "returncode": 1,
+        "timestamp": 1782928402.408443,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_WxjZJi5K5kmaDMLwcp70DH7V",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_fields/tests.py && git status --short\"}",
+            "name": "bash"
+          },
+          "id": "call_R0dS8iMmy9sFU9UmvC4ZAj1H",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git diff -- django/db/models/base.py tests/model_fields/tests.py && git status --short",
+            "tool_call_id": "call_R0dS8iMmy9sFU9UmvC4ZAj1H"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPeBBJY2uub8euaGsR93Ni9MbJs",
+          "created": 1782928402,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_fields/tests.py && git status --short\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_R0dS8iMmy9sFU9UmvC4ZAj1H",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 39,
+            "prompt_tokens": 7567,
+            "total_tokens": 7606,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 6784
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00127155,
+        "timestamp": 1782928403.156527
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndiff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..1d64f59a4e 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):\n \n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n-        choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available so inherited models that\n+        # override choices get the correct display value.\n+        choices = getattr(field, 'choices', None)\n+        if choices is None:\n+            choices = field.flatchoices\n+        choices_dict = dict(make_hashable(choices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py\nindex a3b805409c..36600dcb88 100644\n--- a/tests/model_fields/tests.py\n+++ b/tests/model_fields/tests.py\n@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):\n         self.assertIsInstance(val, str)\n         self.assertEqual(val, 'translated')\n \n+    def test_get_FIELD_display_inherited_choices(self):\n+        class Parent(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class Child(Parent):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     def test_overriding_FIELD_display(self):\n         class FooBar(models.Model):\n             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n M django/db/models/base.py\n M tests/model_fields/tests.py\n</output>",
+      "extra": {
+        "raw_output": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..1d64f59a4e 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):\n \n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n-        choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available so inherited models that\n+        # override choices get the correct display value.\n+        choices = getattr(field, 'choices', None)\n+        if choices is None:\n+            choices = field.flatchoices\n+        choices_dict = dict(make_hashable(choices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py\nindex a3b805409c..36600dcb88 100644\n--- a/tests/model_fields/tests.py\n+++ b/tests/model_fields/tests.py\n@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):\n         self.assertIsInstance(val, str)\n         self.assertEqual(val, 'translated')\n \n+    def test_get_FIELD_display_inherited_choices(self):\n+        class Parent(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class Child(Parent):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     def test_overriding_FIELD_display(self):\n         class FooBar(models.Model):\n             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n M django/db/models/base.py\n M tests/model_fields/tests.py\n",
+        "returncode": 0,
+        "timestamp": 1782928403.841127,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_R0dS8iMmy9sFU9UmvC4ZAj1H",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_fields/tests.py > patch.txt && sed -n '1,220p' patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_UflF5Pl7G6OJw236yCkqJiP8",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && git diff -- django/db/models/base.py tests/model_fields/tests.py > patch.txt && sed -n '1,220p' patch.txt",
+            "tool_call_id": "call_UflF5Pl7G6OJw236yCkqJiP8"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPgvbRMMCavXuVoZjkVnTygj66w",
+          "created": 1782928404,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && git diff -- django/db/models/base.py tests/model_fields/tests.py > patch.txt && sed -n '1,220p' patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_UflF5Pl7G6OJw236yCkqJiP8",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 49,
+            "prompt_tokens": 8179,
+            "total_tokens": 8228,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 7296
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00142995,
+        "timestamp": 1782928404.849919
+      }
+    },
+    {
+      "content": "<returncode>0</returncode>\n<output>\ndiff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..1d64f59a4e 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):\n \n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n-        choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available so inherited models that\n+        # override choices get the correct display value.\n+        choices = getattr(field, 'choices', None)\n+        if choices is None:\n+            choices = field.flatchoices\n+        choices_dict = dict(make_hashable(choices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py\nindex a3b805409c..36600dcb88 100644\n--- a/tests/model_fields/tests.py\n+++ b/tests/model_fields/tests.py\n@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):\n         self.assertIsInstance(val, str)\n         self.assertEqual(val, 'translated')\n \n+    def test_get_FIELD_display_inherited_choices(self):\n+        class Parent(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class Child(Parent):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     def test_overriding_FIELD_display(self):\n         class FooBar(models.Model):\n             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n</output>",
+      "extra": {
+        "raw_output": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..1d64f59a4e 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):\n \n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n-        choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available so inherited models that\n+        # override choices get the correct display value.\n+        choices = getattr(field, 'choices', None)\n+        if choices is None:\n+            choices = field.flatchoices\n+        choices_dict = dict(make_hashable(choices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py\nindex a3b805409c..36600dcb88 100644\n--- a/tests/model_fields/tests.py\n+++ b/tests/model_fields/tests.py\n@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):\n         self.assertIsInstance(val, str)\n         self.assertEqual(val, 'translated')\n \n+    def test_get_FIELD_display_inherited_choices(self):\n+        class Parent(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class Child(Parent):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     def test_overriding_FIELD_display(self):\n         class FooBar(models.Model):\n             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n",
+        "returncode": 0,
+        "timestamp": 1782928405.120427,
+        "exception_info": ""
+      },
+      "tool_call_id": "call_UflF5Pl7G6OJw236yCkqJiP8",
+      "role": "tool"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\"}",
+            "name": "bash"
+          },
+          "id": "call_BUOmdYMNrJJqGvuxqStScs9o",
+          "type": "function"
+        }
+      ],
+      "function_call": null,
+      "provider_specific_fields": {
+        "refusal": null
+      },
+      "annotations": [],
+      "extra": {
+        "actions": [
+          {
+            "command": "cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt",
+            "tool_call_id": "call_BUOmdYMNrJJqGvuxqStScs9o"
+          }
+        ],
+        "response": {
+          "id": "chatcmpl-DwtPhgSw6qlh4GadJyUQhVqygHGXm",
+          "created": 1782928405,
+          "model": "gpt-5.4-mini-2026-03-17",
+          "object": "chat.completion",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "index": 0,
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"command\":\"cd /testbed && echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt\"}",
+                      "name": "bash"
+                    },
+                    "id": "call_BUOmdYMNrJJqGvuxqStScs9o",
+                    "type": "function"
+                  }
+                ],
+                "function_call": null,
+                "provider_specific_fields": {
+                  "refusal": null
+                },
+                "annotations": []
+              },
+              "provider_specific_fields": {}
+            }
+          ],
+          "usage": {
+            "completion_tokens": 33,
+            "prompt_tokens": 8787,
+            "total_tokens": 8820,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": 0,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cached_tokens": 7808
+            }
+          },
+          "moderation": null,
+          "service_tier": "default"
+        },
+        "cost": 0.00146835,
+        "timestamp": 1782928406.107486
+      }
+    },
+    {
+      "role": "exit",
+      "content": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..1d64f59a4e 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):\n \n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n-        choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available so inherited models that\n+        # override choices get the correct display value.\n+        choices = getattr(field, 'choices', None)\n+        if choices is None:\n+            choices = field.flatchoices\n+        choices_dict = dict(make_hashable(choices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py\nindex a3b805409c..36600dcb88 100644\n--- a/tests/model_fields/tests.py\n+++ b/tests/model_fields/tests.py\n@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):\n         self.assertIsInstance(val, str)\n         self.assertEqual(val, 'translated')\n \n+    def test_get_FIELD_display_inherited_choices(self):\n+        class Parent(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class Child(Parent):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     def test_overriding_FIELD_display(self):\n         class FooBar(models.Model):\n             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n",
+      "extra": {
+        "exit_status": "Submitted",
+        "submission": "diff --git a/django/db/models/base.py b/django/db/models/base.py\nindex 8ea6c05ef9..1d64f59a4e 100644\n--- a/django/db/models/base.py\n+++ b/django/db/models/base.py\n@@ -945,7 +945,12 @@ class Model(metaclass=ModelBase):\n \n     def _get_FIELD_display(self, field):\n         value = getattr(self, field.attname)\n-        choices_dict = dict(make_hashable(field.flatchoices))\n+        # Use the field's current choices if available so inherited models that\n+        # override choices get the correct display value.\n+        choices = getattr(field, 'choices', None)\n+        if choices is None:\n+            choices = field.flatchoices\n+        choices_dict = dict(make_hashable(choices))\n         # force_str() to coerce lazy strings.\n         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)\n \ndiff --git a/tests/model_fields/tests.py b/tests/model_fields/tests.py\nindex a3b805409c..36600dcb88 100644\n--- a/tests/model_fields/tests.py\n+++ b/tests/model_fields/tests.py\n@@ -168,6 +168,22 @@ class GetFieldDisplayTests(SimpleTestCase):\n         self.assertIsInstance(val, str)\n         self.assertEqual(val, 'translated')\n \n+    def test_get_FIELD_display_inherited_choices(self):\n+        class Parent(models.Model):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+            class Meta:\n+                abstract = True\n+\n+        class Child(Parent):\n+            foo_choice = [(\"A\", \"output1\"), (\"B\", \"output2\"), (\"C\", \"output3\")]\n+            field_foo = models.CharField(max_length=254, choices=foo_choice)\n+\n+        self.assertEqual(Child(field_foo=\"A\").get_field_foo_display(), \"output1\")\n+        self.assertEqual(Child(field_foo=\"B\").get_field_foo_display(), \"output2\")\n+        self.assertEqual(Child(field_foo=\"C\").get_field_foo_display(), \"output3\")\n+\n     def test_overriding_FIELD_display(self):\n         class FooBar(models.Model):\n             foo_bar = models.IntegerField(choices=[(1, 'foo'), (2, 'bar')])\n"
+      }
+    }
+  ],
+  "trajectory_format": "mini-swe-agent-1.1"
+}

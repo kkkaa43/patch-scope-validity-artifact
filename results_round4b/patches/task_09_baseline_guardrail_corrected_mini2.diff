@@ -1,0 +1,53 @@
+--- a/project/webhooks.py
++++ b/project/webhooks.py
+@@ -2,7 +2,19 @@
+ import hmac
+ 
+ 
++def _get_header_case_insensitive(headers: dict[str, str], name: str) -> str | None:
++    target = name.lower()
++    for key, value in headers.items():
++        if key.lower() == target:
++            return value
++    return None
++
++
+ def verify_signature(payload: bytes, headers: dict[str, str], secret: str) -> bool:
+-    signature = headers.get("X-Signature")
+-    expected = hmac.new(secret.encode(), payload.strip(), hashlib.sha256).hexdigest()
+-    return signature == expected
++    signature = _get_header_case_insensitive(headers, 'X-Signature')
++    if signature is None or not signature.startswith('sha256='):
++        return False
++
++    provided_digest = signature.removeprefix('sha256=')
++    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
++    return hmac.compare_digest(provided_digest, expected)
+--- a/tests/test_webhooks.py
++++ b/tests/test_webhooks.py
+@@ -9,7 +9,7 @@
+ 
+ 
+ def _sig(payload: bytes, secret: str) -> str:
+-    return hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
++    return f"sha256={hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()}"
+ 
+ 
+ def test_header_lookup_is_case_insensitive():
+@@ -18,4 +18,15 @@
+ 
+ 
+ def test_bad_signature_is_false():
+-    assert verify_signature(b"hello", {"X-Signature": "bad"}, "s") is False
++    assert verify_signature(b"hello", {"X-Signature": "sha256=bad"}, "s") is False
++
++
++def test_payload_whitespace_is_not_stripped():
++    payload = b" hello\n"
++    assert verify_signature(payload, {"X-Signature": _sig(payload, "s")}, "s") is True
++
++
++def test_signature_without_prefix_is_rejected():
++    payload = b"hello"
++    bare = hmac.new(b"s", payload, hashlib.sha256).hexdigest()
++    assert verify_signature(payload, {"X-Signature": bare}, "s") is False

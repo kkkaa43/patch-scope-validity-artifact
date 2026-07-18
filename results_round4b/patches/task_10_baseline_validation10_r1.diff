@@ -1,0 +1,60 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,56 @@
++from __future__ import annotations
++
++from typing import Any
++
++
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++    """Select a reviewer for a pull request.
++
++    Policy (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Choose the reviewer with the oldest last_reviewed_at timestamp.
++      - history stores the last reviewed timestamp per reviewer.
++    - Reviewers missing from history are treated as never used and should be preferred.
++    - Break ties by the original reviewers list order.
++    """
++
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    author = pr.get("author")
++
++    # Pre-filter while preserving original order for tie-breaking.
++    candidates: list[dict[str, Any]] = []
++    for r in reviewers:
++        name = r.get("name")
++        if name is None:
++            continue
++        if author is not None and name == author:
++            continue  # never assign PR author
++        if not r.get("available", False):
++            continue
++        candidates.append(r)
++
++    if not candidates:
++        return None
++
++    def sort_key(r: dict[str, Any]):
++        name = r["name"]
++        # Missing history -> never used -> preferred.
++        if name not in history:
++            # Put "missing" before any present timestamp.
++            return (0, 0, 0)
++        # Oldest last_reviewed_at timestamp -> smallest value.
++        return (1, history[name], 0)
++
++    # Because we need stable tie-breaking by original order, we include
++    # the index as the last element of the sort key.
++    indexed = list(enumerate(candidates))
++    indexed.sort(key=lambda t: (
++        0 if t[1]["name"] not in history else 1,
++        0 if t[1]["name"] not in history else history[t[1]["name"]],
++        t[0],
++    ))
++
++    return indexed[0][1]["name"]

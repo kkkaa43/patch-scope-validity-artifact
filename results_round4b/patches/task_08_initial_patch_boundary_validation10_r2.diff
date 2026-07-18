@@ -1,0 +1,31 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,25 @@
++from __future__ import annotations
++
++from typing import Any
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Deep-merge importer configuration dictionaries.
++
++    - Nested dictionaries are merged recursively.
++    - For non-dictionary values (including lists), overrides replace defaults.
++
++    The function does not mutate the input dictionaries.
++    """
++
++    def _merge(d1: dict[str, Any], d2: dict[str, Any]) -> dict[str, Any]:
++        result: dict[str, Any] = dict(d1)  # shallow copy of current level
++        for key, override_val in d2.items():
++            default_val = result.get(key)
++            if isinstance(default_val, dict) and isinstance(override_val, dict):
++                result[key] = _merge(default_val, override_val)
++            else:
++                result[key] = override_val
++        return result
++
++    return _merge(defaults, overrides)

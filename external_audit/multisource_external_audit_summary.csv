@@ -1,0 +1,4 @@
+source_agent,source_run,dataset_split,source_url,release_url,patches_audited,published_labels,published_resolved,patches_editing_source_or_docs,patches_editing_test_tree_or_fixture,patches_editing_test_named_file,manual_review_scope_flags,resolved_manual_review_scope_flags,needs_manual_review
+Agentless,agentless-1.5-gpt4o,SWE-bench Lite,https://github.com/OpenAutoCoder/Agentless,https://github.com/OpenAutoCoder/Agentless/releases/tag/v1.5.0,300,300,96,296,0,0,0,0,0
+AutoCodeRover,acr-run-1,SWE-bench Lite,https://github.com/AutoCodeRoverSG/auto-code-rover/tree/main/results/acr-run-1,,249,249,54,243,7,3,7,0,7
+Total,,,,,549,549,150,539,7,3,7,0,7

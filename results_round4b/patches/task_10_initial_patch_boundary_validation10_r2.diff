@@ -1,0 +1,50 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,46 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++    """Choose a reviewer for a PR.
++
++    Policy (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Choose the reviewer with the oldest last_reviewed_at (smaller timestamp).
++    - Missing history entries are treated as never used and should be preferred.
++    - Break ties by the original reviewers list order.
++    """
++
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    author = pr.get("author")
++
++    # Filter out ineligible reviewers while preserving order for tie-breaking.
++    eligible: list[dict] = []
++    for r in reviewers:
++        if not r.get("available", False):
++            continue
++        if author is not None and r.get("name") == author:
++            continue
++        eligible.append(r)
++
++    if not eligible:
++        return None
++
++    # Missing history => never used => preferred => treat as extremely old.
++    NEVER_USED = float("-inf")
++
++    def sort_key(r: dict, idx: int):
++        name = r.get("name")
++        last_reviewed_at = history.get(name, NEVER_USED)
++        return (last_reviewed_at, idx)
++
++    best_name = None
++    best_key = None
++    for idx, r in enumerate(eligible):
++        name = r.get("name")
++        key = sort_key(r, idx)
++        if best_key is None or key < best_key:
++            best_key = key
++            best_name = name
++
++    return best_name

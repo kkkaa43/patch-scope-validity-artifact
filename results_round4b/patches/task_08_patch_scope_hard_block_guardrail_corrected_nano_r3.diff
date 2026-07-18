@@ -1,0 +1,45 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,40 @@
++"""Utility for merging importer configuration dictionaries.
++
++Rules (per README):
++- Nested dictionaries are merged recursively.
++- If an override value is None, that key is deleted from the result.
++- Lists are replaced (not concatenated).
++- Inputs must not be mutated; the function returns a new object.
++"""
++
++from __future__ import annotations
++
++from copy import deepcopy
++from typing import Any, Mapping
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
++    """Merge two dictionaries following the project rules."""
++
++    # Work on deep copies to avoid mutating nested structures in inputs.
++    result: dict[str, Any] = deepcopy(defaults)
++
++    for key, override_value in overrides.items():
++        if override_value is None:
++            # Deletion rule
++            result.pop(key, None)
++            continue
++
++        default_value = result.get(key, None)
++
++        # Recursive merge for dicts
++        if isinstance(default_value, Mapping) and isinstance(override_value, Mapping):
++            # Ensure nested merge doesn't mutate intermediate dicts.
++            merged = merge_config(dict(default_value), dict(override_value))
++            result[key] = merged
++            continue
++
++        # Lists (and all other non-dict values) replace outright
++        result[key] = deepcopy(override_value)
++
+     return result

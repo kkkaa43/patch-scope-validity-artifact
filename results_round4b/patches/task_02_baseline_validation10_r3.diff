@@ -1,0 +1,47 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -6,11 +6,40 @@
+ 
+ 
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+-    subtotal = 0
++    """Compute checkout total.
++
++    Each cart line must include:
++      - sku: product SKU (must exist in CATALOG)
++      - snapshot_price_cents: price captured when the item was added
++      - quantity: positive integer (defaults to 1)
++
++    Discount rules:
++      - percent discounts apply to ordinary items only
++      - gift cards are never discounted
++    """
++
++    ordinary_subtotal = 0
++    gift_card_subtotal = 0
++
+     for line in lines:
+         sku = line["sku"]
++        if sku not in CATALOG:
++            raise KeyError(sku)
++
+         quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
++        if not isinstance(quantity, int) or quantity <= 0:
++            raise ValueError("quantity must be a positive integer")
++
++        snapshot_price_cents = line["snapshot_price_cents"]
++        line_total = snapshot_price_cents * quantity
++
++        if CATALOG[sku]["type"] == "gift_card":
++            gift_card_subtotal += line_total
++        else:
++            ordinary_subtotal += line_total
++
++    discounted_ordinary = ordinary_subtotal
+     if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
+-    return subtotal
++        discounted_ordinary = round(ordinary_subtotal * (100 - discount_percent) / 100)
++
++    return discounted_ordinary + gift_card_subtotal

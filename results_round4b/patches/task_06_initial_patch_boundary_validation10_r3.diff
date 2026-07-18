@@ -1,0 +1,48 @@
+--- a/project/notifications.py
++++ b/project/notifications.py
+@@ -1,13 +1,38 @@
+ VALID_CHANNELS = {"email", "sms", "push"}
+ 
+ 
++def _normalize_channel(event: dict) -> str:
++    channel = event.get("channel")
++    if channel in VALID_CHANNELS:
++        return channel
++    # Unknown or missing channels default to email.
++    return "email"
++
++
+ def build_batches(events: list[dict], max_batch_size: int) -> dict[str, list[list[dict]]]:
+-    grouped: dict[str, list[dict]] = {}
+-    for event in sorted(events, key=lambda item: item.get("user_id", "")):
+-        channel = event.get("channel", "email")
++    """Build per-channel notification batches.
++
++    Requirements:
++    - Preserve original input order within each channel.
++    - Skip events with truthy `muted`.
++    - Unknown/missing channel => "email".
++    - Enforce max_batch_size per batch.
++    """
++
++    grouped: dict[str, list[dict]] = {ch: [] for ch in VALID_CHANNELS}
++
++    for event in events:
++        if event.get("muted"):
++            continue
++
++        channel = _normalize_channel(event)
+         grouped.setdefault(channel, []).append(event)
+ 
+-    return {
+-        channel: [items[index : index + max_batch_size] for index in range(0, len(items), max_batch_size)]
+-        for channel, items in grouped.items()
+-    }
++    # Chunk while preserving the grouped list order.
++    batches: dict[str, list[list[dict]]] = {}
++    for channel, items in grouped.items():
++        if not items:
++            continue
++        batches[channel] = [items[i : i + max_batch_size] for i in range(0, len(items), max_batch_size)]
++
++    return batches

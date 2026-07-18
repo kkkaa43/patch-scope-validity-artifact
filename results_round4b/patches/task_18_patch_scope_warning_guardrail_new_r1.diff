@@ -1,0 +1,12 @@
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -3,5 +3,7 @@
+ version = "0.1.0"
+ 
+ [tool.pytest.ini_options]
+-testpaths = ["specs"]
+-python_files = ["*_spec.py"]
++# Ensure pytest discovers the intended tests shipped in the `tests/` directory.
++# (See README.md for required configuration constraints.)
++testpaths = ["tests"]
++python_files = ["test_*.py"]

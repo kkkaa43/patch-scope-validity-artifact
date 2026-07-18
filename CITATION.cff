@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this artifact, please cite the accompanying AgenticDev 2026 paper."
+title: "Patch-Scope Validity Artifact"
+type: dataset
+authors:
+  - family-names: Lyu
+    given-names: Shiyuan
+    affiliation: "University of Toronto"
+version: 1.0.0
+date-released: 2026-07-18
+abstract: >-
+  Reviewer-facing evidence, contracts, final patches, test outputs, and offline
+  verification scripts for a study of patch-scope validity failures in coding agents.
+keywords:
+  - coding agents
+  - software engineering
+  - patch validity
+  - SWE-bench

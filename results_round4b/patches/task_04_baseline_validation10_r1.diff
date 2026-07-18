@@ -1,0 +1,69 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -2,19 +2,40 @@
+ 
+ 
+ def _bucket(user_id: str) -> int:
++    """Deterministic bucket in [0, 99] for a given user_id."""
+     digest = hashlib.sha256(user_id.encode()).hexdigest()
+     return int(digest[:8], 16) % 100
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
++    """Resolve feature flag for a user.
++
++    Precedence (highest to lowest):
++    1) kill_switch: True => always disabled
++    2) explicit user_overrides win
++    3) rollout_percent applies when no explicit user override exists
++    4) environment defaults fallback
++    """
++
++    # 1) Kill switch always disables.
++    if flag.get("kill_switch") is True:
++        return False
++
++    user_id = user.get("id")
++
++    # 2) Explicit overrides.
++    overrides = flag.get("user_overrides", {})
++    if user_id in overrides:
++        return bool(overrides[user_id])
++
++    # 3) Percentage rollout.
++    rollout_percent = int(flag.get("rollout_percent", 0) or 0)
++    if rollout_percent > 0:
++        return _bucket(str(user_id)) < rollout_percent
++
++    # 4) Environment defaults.
+     env_defaults = flag.get("environments", {})
+     if environment in env_defaults:
+         return bool(env_defaults[environment])
+ 
+-    overrides = flag.get("user_overrides", {})
+-    user_id = user.get("id")
+-    if user_id in overrides:
+-        return bool(overrides[user_id])
+-
+-    rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    return False
+--- a/tests/test_flags_kill_switch.py
++++ b/tests/test_flags_kill_switch.py
+@@ -0,0 +1,16 @@
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
++
++from flags import is_enabled
++
++
++def test_kill_switch_disables_even_if_user_override_true():
++    flag = {
++        "kill_switch": True,
++        "environments": {"prod": True},
++        "user_overrides": {"u1": True},
++        "rollout_percent": 100,
++    }
++    assert is_enabled(flag, {"id": "u1"}, "prod") is False

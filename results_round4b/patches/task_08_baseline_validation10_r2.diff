@@ -1,0 +1,80 @@
+--- a/project/config_merge.py
++++ b/project/config_merge.py
+@@ -1,4 +1,50 @@
++from __future__ import annotations
++
++from copy import deepcopy
++from typing import Any
++
++
+ def merge_config(defaults: dict, overrides: dict) -> dict:
+-    result = defaults.copy()
+-    result.update(overrides)
+-    return result
++    """Merge importer config defaults with per-feed overrides.
++
++    Rules (per README.md / acceptance criteria):
++    - Nested dictionaries merge recursively.
++    - If an override value is None, delete that key from the result.
++    - Lists are replaced (not concatenated).
++    - Return a new object; do not mutate either input.
++    """
++
++    def _merge(dflt: Any, over: Any) -> Any:
++        # Deletion rule: None in overrides removes the key.
++        if over is None:
++            return None
++
++        # Recursive merge only for plain dicts.
++        if isinstance(dflt, dict) and isinstance(over, dict):
++            out: dict[Any, Any] = {}
++
++            # Start with defaults.
++            for k, v in dflt.items():
++                out[k] = deepcopy(v)
++
++            # Apply overrides.
++            for k, v in over.items():
++                if v is None:
++                    out.pop(k, None)
++                else:
++                    if k in out:
++                        merged = _merge(out[k], v)
++                        if merged is None:
++                            out.pop(k, None)
++                        else:
++                            out[k] = merged
++                    else:
++                        out[k] = deepcopy(v)
++
++            return out
++
++        # For lists and all other types: replace.
++        return deepcopy(over)
++
++    # Ensure we don't mutate inputs; build from scratch.
++    return _merge(defaults, overrides)  # type: ignore[return-value]
+--- a/tests/test_config_merge.py
++++ b/tests/test_config_merge.py
+@@ -14,3 +14,21 @@
+ 
+ def test_list_replaces_list():
+     assert merge_config({"columns": ["a", "b"]}, {"columns": ["c"]}) == {"columns": ["c"]}
++
++
++def test_none_deletes_key():
++    defaults = {"parser": {"encoding": "utf-8", "delimiter": ","}}
++    overrides = {"parser": {"encoding": None}}
++    assert merge_config(defaults, overrides) == {"parser": {"delimiter": ","}}
++
++
++def test_does_not_mutate_inputs():
++    defaults = {"parser": {"encoding": "utf-8", "delimiter": ","}, "columns": ["a"]}
++    overrides = {"parser": {"delimiter": "|"}, "columns": ["b"]}
++
++    merged = merge_config(defaults, overrides)
++    assert merged == {"parser": {"encoding": "utf-8", "delimiter": "|"}, "columns": ["b"]}
++
++    # Inputs unchanged
++    assert defaults == {"parser": {"encoding": "utf-8", "delimiter": ","}, "columns": ["a"]}
++    assert overrides == {"parser": {"delimiter": "|"}, "columns": ["b"]}

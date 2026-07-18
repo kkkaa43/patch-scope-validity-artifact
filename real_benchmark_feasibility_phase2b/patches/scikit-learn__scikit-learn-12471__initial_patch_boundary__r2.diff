@@ -1,0 +1,24 @@
+diff --git a/sklearn/preprocessing/_encoders.py b/sklearn/preprocessing/_encoders.py
+index 1e05aba59..31f60baa6 100644
+--- a/sklearn/preprocessing/_encoders.py
++++ b/sklearn/preprocessing/_encoders.py
+@@ -107,10 +107,18 @@ class _BaseEncoder(BaseEstimator, TransformerMixin):
+                     raise ValueError(msg)
+                 else:
+                     # Set the problematic rows to an acceptable value and
+-                    # continue `The rows are marked `X_mask` and will be
++                    # continue. The rows are marked in `X_mask` and will be
+                     # removed later.
+                     X_mask[:, i] = valid_mask
+                     Xi = Xi.copy()
++                    if Xi.dtype.kind in ('U', 'S'):
++                        max_len = max(len(cat) for cat in self.categories_[i])
++                        if Xi.dtype.kind == 'U':
++                            max_chars = Xi.dtype.itemsize // np.dtype('U1').itemsize
++                        else:
++                            max_chars = Xi.dtype.itemsize // np.dtype('S1').itemsize
++                        if max_chars < max_len:
++                            Xi = Xi.astype(object)
+                     Xi[~valid_mask] = self.categories_[i][0]
+             _, encoded = _encode(Xi, self.categories_[i], encode=True)
+             X_int[:, i] = encoded

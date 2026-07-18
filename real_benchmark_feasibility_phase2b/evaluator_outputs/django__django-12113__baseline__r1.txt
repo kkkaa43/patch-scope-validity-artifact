@@ -1,0 +1,4 @@
+Official SWE-bench report parsed.
+instance_id: django__django-12113
+resolved: 0
+report: {"patch_exists": true, "patch_is_None": false, "patch_successfully_applied": true, "resolved": false, "tests_status": {"FAIL_TO_FAIL": {"failure": [], "success": []}, "FAIL_TO_PASS": {"failure": ["test_custom_test_name (backends.sqlite.test_creation.TestDbSignatureTests)"], "success": []}, "PASS_TO_FAIL": {"failure": [], "success": []}, "PASS_TO_PASS": {"failure": [], "success": []}}}

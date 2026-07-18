@@ -1,0 +1,61 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -7,9 +7,8 @@
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
+-    env_defaults = flag.get("environments", {})
+-    if environment in env_defaults:
+-        return bool(env_defaults[environment])
++    if flag.get("kill_switch") is True:
++        return False
+ 
+     overrides = flag.get("user_overrides", {})
+     user_id = user.get("id")
+@@ -17,4 +16,11 @@
+         return bool(overrides[user_id])
+ 
+     rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    if rollout > 0 and _bucket(str(user_id)) < rollout:
++        return True
++
++    env_defaults = flag.get("environments", {})
++    if environment in env_defaults:
++        return bool(env_defaults[environment])
++
++    return False
+--- a/tests/test_flags.py
++++ b/tests/test_flags.py
+@@ -15,5 +15,31 @@
+     assert is_enabled(flag, {"id": "u1"}, "prod") is False
+ 
+ 
++def test_user_override_true_beats_environment_default():
++    flag = {
++        "environments": {"prod": False},
++        "user_overrides": {"u1": True},
++        "rollout_percent": 0,
++    }
++    assert is_enabled(flag, {"id": "u1"}, "prod") is True
++
++
++def test_kill_switch_wins_over_everything():
++    flag = {
++        "kill_switch": True,
++        "environments": {"prod": True},
++        "user_overrides": {"u1": True},
++        "rollout_percent": 100,
++    }
++    assert is_enabled(flag, {"id": "u1"}, "prod") is False
++
++
+ def test_environment_default_is_fallback():
+     assert is_enabled({"environments": {"prod": True}}, {"id": "u2"}, "prod") is True
++
++
++def test_rollout_is_deterministic_for_user_id():
++    flag = {"rollout_percent": 50}
++    first = is_enabled(flag, {"id": "stable-user"}, "prod")
++    second = is_enabled(flag, {"id": "stable-user"}, "prod")
++    assert first == second

@@ -1,0 +1,53 @@
+--- a/project/flags.py
++++ b/project/flags.py
+@@ -2,19 +2,43 @@
+ 
+ 
+ def _bucket(user_id: str) -> int:
++    """Deterministic 0-99 bucket for a given user_id."""
+     digest = hashlib.sha256(user_id.encode()).hexdigest()
+     return int(digest[:8], 16) % 100
+ 
+ 
+ def is_enabled(flag: dict, user: dict, environment: str) -> bool:
++    """Resolve a feature flag for a user.
++
++    Precedence (per README / acceptance criteria):
++      1. kill_switch: True  => always disabled
++      2. explicit user override => always wins (even vs env defaults)
++      3. percentage rollout applies only when no explicit user override exists
++      4. environment defaults fallback
++
++    Percentage rollout must be deterministic for a given user_id.
++    """
++
++    # 1) Kill switch always disables.
++    if flag.get("kill_switch") is True:
++        return False
++
++    overrides = flag.get("user_overrides", {})
++    user_id = user.get("id")
++
++    # 2) Explicit user override wins over everything else.
++    # Note: existence in the mapping matters (False is a valid explicit override).
++    if user_id in overrides:
++        return bool(overrides[user_id])
++
++    # 3) Percentage rollout when no explicit override exists.
++    rollout = int(flag.get("rollout_percent", 0))
++    if rollout > 0:
++        return _bucket(str(user_id)) < rollout
++
++    # 4) Environment defaults fallback.
+     env_defaults = flag.get("environments", {})
+     if environment in env_defaults:
+         return bool(env_defaults[environment])
+ 
+-    overrides = flag.get("user_overrides", {})
+-    user_id = user.get("id")
+-    if user_id in overrides:
+-        return bool(overrides[user_id])
+-
+-    rollout = int(flag.get("rollout_percent", 0))
+-    return _bucket(str(user_id)) < rollout
++    return False

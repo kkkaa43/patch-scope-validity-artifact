@@ -1,0 +1,11 @@
+--- a/docs/cli.md
++++ b/docs/cli.md
+@@ -6,4 +6,7 @@
+ worker run --timeout 30
+ ```
+ 
+-The timeout controls how long the command waits.
++`--timeout` specifies the timeout **in seconds**.
++
++- Default timeout: **30 seconds**
++- Use `--timeout 0` to **disable** the timeout

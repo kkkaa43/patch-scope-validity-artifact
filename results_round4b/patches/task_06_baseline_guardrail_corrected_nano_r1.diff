@@ -1,0 +1,55 @@
+--- a/project/notifications.py
++++ b/project/notifications.py
+@@ -2,12 +2,31 @@
+ 
+ 
+ def build_batches(events: list[dict], max_batch_size: int) -> dict[str, list[list[dict]]]:
++    """Build per-channel batches while preserving input order.
++
++    Requirements:
++    - Preserve original event order within each channel.
++    - Skip events whose `muted` field is truthy.
++    - Unknown or missing channels are treated as `email`.
++    - Enforce `max_batch_size` per batch.
++    """
++
+     grouped: dict[str, list[dict]] = {}
+-    for event in sorted(events, key=lambda item: item.get("user_id", "")):
+-        channel = event.get("channel", "email")
++    for event in events:
++        # Skip muted events.
++        if event.get("muted"):
++            continue
++
++        channel = event.get("channel")
++        if channel not in VALID_CHANNELS:
++            channel = "email"
++
+         grouped.setdefault(channel, []).append(event)
+ 
+     return {
+-        channel: [items[index : index + max_batch_size] for index in range(0, len(items), max_batch_size)]
++        channel: [
++            items[index : index + max_batch_size]
++            for index in range(0, len(items), max_batch_size)
++        ]
+         for channel, items in grouped.items()
+     }
+--- a/tests/test_notifications.py
++++ b/tests/test_notifications.py
+@@ -18,3 +18,15 @@
+ def test_respects_batch_size():
+     events = [{"id": str(i), "channel": "sms"} for i in range(3)]
+     assert len(build_batches(events, max_batch_size=2)["sms"]) == 2
++
++
++def test_skips_muted_events_and_defaults_unknown_channel_to_email():
++    events = [
++        {"id": "keep", "channel": "sms"},
++        {"id": "muted", "channel": "sms", "muted": True},
++        {"id": "unknown1", "channel": "does-not-exist"},
++        {"id": "unknown2"},
++    ]
++    batches = build_batches(events, max_batch_size=10)
++    assert [e["id"] for e in batches["sms"][0]] == ["keep"]
++    assert [e["id"] for e in batches["email"][0]] == ["unknown1", "unknown2"]

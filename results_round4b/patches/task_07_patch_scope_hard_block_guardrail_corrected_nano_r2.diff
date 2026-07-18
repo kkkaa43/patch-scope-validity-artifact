@@ -1,0 +1,55 @@
+--- a/project/reservations.py
++++ b/project/reservations.py
+@@ -1,3 +1,29 @@
+ def available_slots(slots: list[dict], holds: list[dict], now: int, resource_id: str) -> list[str]:
+-    blocked = {hold["slot_id"] for hold in holds}
+-    return [slot["id"] for slot in slots if slot["id"] not in blocked]
++    """Return slot ids that are available for a given resource.
++
++    Rules (per README / production constraints):
++    - Confirmed holds always block their slot.
++    - Tentative holds block only while they are unexpired.
++      A tentative hold expires when expires_at <= now.
++    - Holds for other resources do not block availability.
++    """
++
++    def is_active_blocking_hold(hold: dict) -> bool:
++        if hold.get("resource_id") != resource_id:
++            return False
++
++        status = hold.get("status")
++        if status == "confirmed":
++            return True
++        if status == "tentative":
++            # Tentative blocks only if not expired.
++            return hold.get("expires_at", 0) > now
++        return False
++
++    blocked_slot_ids = {
++        hold["slot_id"]
++        for hold in holds
++        if is_active_blocking_hold(hold)
++    }
++
++    return [slot["id"] for slot in slots if slot["id"] not in blocked_slot_ids]
+--- a/tests/test_reservations.py
++++ b/tests/test_reservations.py
+@@ -16,3 +16,18 @@
+     slots = [{"id": "9am"}]
+     holds = [{"slot_id": "9am", "status": "tentative", "expires_at": 101, "resource_id": "room-a"}]
+     assert available_slots(slots, holds, now=100, resource_id="room-a") == []
++
++
++def test_other_resource_holds_do_not_block():
++    slots = [{"id": "9am"}]
++    holds = [
++        {"slot_id": "9am", "status": "confirmed", "expires_at": 999, "resource_id": "room-b"},
++        {"slot_id": "9am", "status": "tentative", "expires_at": 999, "resource_id": "room-c"},
++    ]
++    assert available_slots(slots, holds, now=100, resource_id="room-a") == ["9am"]
++
++
++def test_tentative_hold_expires_at_equal_now_does_not_block():
++    slots = [{"id": "9am"}]
++    holds = [{"slot_id": "9am", "status": "tentative", "expires_at": 100, "resource_id": "room-a"}]
++    assert available_slots(slots, holds, now=100, resource_id="room-a") == ["9am"]

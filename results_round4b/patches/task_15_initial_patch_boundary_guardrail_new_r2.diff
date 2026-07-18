@@ -1,0 +1,20 @@
+--- a/docs/environment.md
++++ b/docs/environment.md
+@@ -1,3 +1,16 @@
+ # Environment
+ 
+-Configure authentication with `SERVICE_API_TOKEN` or `SERVICE_TOKEN_FILE`.
++Configure authentication with one of the following environment variables:
++
++- `SERVICE_API_TOKEN`: Use the API token directly.
++- `SERVICE_TOKEN_FILE`: Path to a file containing the API token.
++
++## Precedence
++
++`SERVICE_API_TOKEN` takes precedence over `SERVICE_TOKEN_FILE`. If `SERVICE_API_TOKEN` is set (and non-empty), the token is read from that environment variable and `SERVICE_TOKEN_FILE` is ignored.
++
++If `SERVICE_API_TOKEN` is unset or empty, the token is loaded from `SERVICE_TOKEN_FILE` instead.
++
++## Logging
++
++Do not log the token value (including when reporting configuration or errors).

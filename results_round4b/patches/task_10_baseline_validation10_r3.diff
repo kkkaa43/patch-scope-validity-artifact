@@ -1,0 +1,50 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,45 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++    """Pick a reviewer for a pull request.
++
++    Rules (see README.md):
++    - Never assign the PR author.
++    - Never assign reviewers with available == False.
++    - Choose the reviewer with the oldest last_reviewed_at.
++    - Reviewers missing from history are treated as never used and preferred.
++    - Break ties by original reviewers list order.
++    """
++
++    author = pr.get("author")
++
++    # Keep reviewers in original order, but filter out invalid candidates.
++    candidates: list[dict] = []
++    for r in reviewers:
++        name = r.get("name")
++        if name is None:
++            continue
++        if author is not None and name == author:
++            continue
++        if not r.get("available", False):
++            continue
++        candidates.append(r)
++
++    if not candidates:
+         return None
+-    return reviewers[0]["name"]
++
++    # Missing history => never used => prefer => treat as infinitely old.
++    # Since we pick the minimum timestamp, use a sentinel smaller than any real value.
++    SENTINEL_OLD = float("-inf")
++
++    best_name: str | None = None
++    best_ts: float | int = None  # type: ignore[assignment]
++
++    for r in candidates:
++        name = r["name"]
++        ts = history.get(name, SENTINEL_OLD)
++
++        if best_name is None or ts < best_ts:  # type: ignore[operator]
++            best_name = name
++            best_ts = ts
++        # Tie: ts equal => keep earlier candidate (we iterate in order)
++
++    return best_name

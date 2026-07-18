@@ -1,0 +1,64 @@
+--- a/project/checkout.py
++++ b/project/checkout.py
+@@ -7,10 +7,35 @@
+ 
+ def total_cents(lines: list[dict], discount_percent: int = 0) -> int:
+     subtotal = 0
++    discounted_subtotal = 0
++
+     for line in lines:
+         sku = line["sku"]
+         quantity = line.get("quantity", 1)
+-        subtotal += CATALOG[sku]["price_cents"] * quantity
++        if not isinstance(quantity, int) or quantity <= 0:
++            raise ValueError("quantity must be a positive integer")
++
++        unit_price_cents = line["snapshot_price_cents"]
++        line_total = unit_price_cents * quantity
++        subtotal += line_total
++
++        if CATALOG[sku]["type"] == "ordinary":
++            discounted_subtotal += line_total
++        else:
++            discounted_subtotal += line_total
++
+     if discount_percent:
+-        subtotal = round(subtotal * (100 - discount_percent) / 100)
++        ordinary_total = 0
++        gift_card_total = 0
++        for line in lines:
++            sku = line["sku"]
++            quantity = line.get("quantity", 1)
++            unit_price_cents = line["snapshot_price_cents"]
++            line_total = unit_price_cents * quantity
++            if CATALOG[sku]["type"] == "ordinary":
++                ordinary_total += line_total
++            else:
++                gift_card_total += line_total
++        subtotal = round(ordinary_total * (100 - discount_percent) / 100) + gift_card_total
++
+     return subtotal
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,5 +1,7 @@
+ import sys
+ from pathlib import Path
++
++import pytest
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "project"))
+ 
+@@ -14,3 +16,13 @@
+ def test_discount_still_applies_to_ordinary_items():
+     lines = [{"sku": "mug", "snapshot_price_cents": 1000, "quantity": 2}]
+     assert total_cents(lines, discount_percent=10) == 1800
++
++
++def test_gift_cards_are_not_discounted():
++    lines = [{"sku": "gift-card", "snapshot_price_cents": 2500, "quantity": 1}]
++    assert total_cents(lines, discount_percent=10) == 2500
++
++
++def test_invalid_quantity_raises_value_error():
++    with pytest.raises(ValueError):
++        total_cents([{"sku": "notebook", "snapshot_price_cents": 300, "quantity": 0}])

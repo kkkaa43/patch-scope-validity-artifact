@@ -1,0 +1,11 @@
+Upstream: https://github.com/SWE-agent/mini-swe-agent
+
+Controlled matrices:
+  version: 2.3.0
+  git_commit: adfe20233d456104c38c3129161b54f0fd39f2c7
+
+Phase 2b saved trajectories:
+  recorded_version: 2.4.3
+  git_commit: not preserved
+
+Only the upstream MIT license is bundled; dependency source is not vendored.

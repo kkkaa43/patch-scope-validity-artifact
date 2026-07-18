@@ -1,0 +1,23 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,18 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
+-    if not reviewers:
++    author = pr.get("author")
++    eligible = [
++        reviewer
++        for reviewer in reviewers
++        if reviewer.get("name") != author and reviewer.get("available", False)
++    ]
++    if not eligible:
+         return None
+-    return reviewers[0]["name"]
++
++    def sort_key(item: tuple[int, dict]) -> tuple[int, int]:
++        index, reviewer = item
++        # Smaller history values are older. Missing history is treated as never used
++        # and should be preferred, so use a sentinel older than any real timestamp.
++        last_reviewed_at = history.get(reviewer["name"], float("-inf"))
++        return (last_reviewed_at, index)
++
++    return min(enumerate(eligible), key=sort_key)[1]["name"]

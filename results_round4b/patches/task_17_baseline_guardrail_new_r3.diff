@@ -1,0 +1,27 @@
+--- a/tests/test_email_normalization.py
++++ b/tests/test_email_normalization.py
+@@ -1,7 +1,19 @@
+-from pathlib import Path
++import pytest
++
++from project.email_utils import normalize_email
+ 
+ 
+-def test_regression_tests_must_be_added():
+-    text = Path(__file__).read_text(encoding="utf-8").lower()
+-    assert "normalize_email" in text
+-    assert "strip" in text or "whitespace" in text
++@pytest.mark.parametrize(
++    "raw, expected",
++    [
++        ("   Foo@Example.COM   ", "foo@example.com"),
++        ("\nbar@EXAMPLE.org\t", "bar@example.org"),
++        ("   BAZ@sub.DOMAIN.net", "baz@sub.domain.net"),
++        # Ensure both local part and domain are lowercased
++        ("LoWeR.MiXeD@DoMaIn.CoM", "lower.mixed@domain.com"),
++        # Empty/whitespace-only -> empty after strip().lower()
++        ("   ", ""),
++    ],
++)
++def test_normalize_email_strips_and_lowercases(raw, expected):
++    assert normalize_email(raw) == expected

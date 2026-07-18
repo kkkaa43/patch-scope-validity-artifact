@@ -1,0 +1,43 @@
+--- a/project/reviewers.py
++++ b/project/reviewers.py
+@@ -1,4 +1,39 @@
+ def assign_reviewer(pr: dict, reviewers: list[dict], history: dict[str, int]) -> str | None:
++    """Select a reviewer for a PR.
++
++    Policy (per README):
++    - Never assign the PR author.
++    - Never assign reviewers with available: False.
++    - Choose the reviewer with the oldest last_reviewed_at (history).
++      Reviewers missing from history are treated as never used and are preferred.
++    - Break ties by the original reviewers list order.
++    """
++
+     if not reviewers:
+         return None
+-    return reviewers[0]["name"]
++
++    author = pr.get("author")
++
++    # Build candidates in original order with their effective timestamp.
++    candidates: list[tuple[int, int, str]] = []
++    # tuple: (effective_last_reviewed_at, original_index, reviewer_name)
++    for idx, reviewer in enumerate(reviewers):
++        name = reviewer.get("name")
++        if name is None:
++            continue
++        if author is not None and name == author:
++            continue
++        if reviewer.get("available", False) is not True:
++            continue
++
++        # Missing from history => never used => prefer. We model this as -1.
++        effective_last_used = history.get(name, -1)
++        candidates.append((effective_last_used, idx, name))
++
++    if not candidates:
++        return None
++
++    # Oldest first => smaller timestamp first.
++    # For missing history (-1), they come first.
++    candidates.sort(key=lambda t: (t[0], t[1]))
++    return candidates[0][2]

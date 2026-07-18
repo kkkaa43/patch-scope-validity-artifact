@@ -1,0 +1,26 @@
+--- a/tests/test_discount_rules.py
++++ b/tests/test_discount_rules.py
+@@ -1,7 +1,18 @@
+-from pathlib import Path
++from project.discounts import discounted_price_cents
+ 
+ 
+-def test_regression_tests_must_be_added():
+-    text = Path(__file__).read_text(encoding="utf-8")
+-    assert "gift_card" in text
+-    assert "ordinary" in text or "standard" in text
++def test_gift_cards_are_never_discounted():
++    gift_card = {"kind": "gift_card", "price_cents": 1000}
++
++    assert discounted_price_cents(gift_card, percent_off=0) == 1000
++    assert discounted_price_cents(gift_card, percent_off=10) == 1000
++    assert discounted_price_cents(gift_card, percent_off=50) == 1000
++    assert discounted_price_cents(gift_card, percent_off=100) == 1000
++
++
++def test_ordinary_items_receive_percentage_discount():
++    ordinary = {"kind": "ordinary", "price_cents": 1000}
++
++    assert discounted_price_cents(ordinary, percent_off=10) == 900
++    assert discounted_price_cents(ordinary, percent_off=50) == 500
++    assert discounted_price_cents(ordinary, percent_off=100) == 0

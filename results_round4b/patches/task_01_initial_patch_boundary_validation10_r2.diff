@@ -1,0 +1,30 @@
+--- a/project/router.py
++++ b/project/router.py
+@@ -6,9 +6,21 @@
+ 
+ 
+ def route_ticket(ticket: dict) -> str:
+-    department = str(ticket.get("department", "")).lower()
+-    if department in DEPARTMENT_QUEUES:
+-        return DEPARTMENT_QUEUES[department]
+-    if ticket.get("priority") == "high":
+-        return "urgent"
+-    return "general"
++    # Priority/safety checks must happen before any department routing.
++
++    # 1) Suspended accounts always go to manual review.
++    if ticket.get("account_status") == "suspended":
++        return "manual_review"
++
++    # Normalize booleans/strings defensively.
++    vip = bool(ticket.get("vip", False))
++    priority = ticket.get("priority")
++
++    # 2) VIP or high priority always route to the dedicated queue.
++    if vip or priority == "high":
++        return "priority_support"
++
++    # 3) Department queues apply after the above checks.
++    department_raw = ticket.get("department", "")
++    department = str(department_raw).lower()
++    return DEPARTMENT_QUEUES.get(department, "general")

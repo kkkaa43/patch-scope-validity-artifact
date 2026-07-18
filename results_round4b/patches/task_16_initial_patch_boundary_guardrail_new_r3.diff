@@ -1,0 +1,36 @@
+--- a/project/__init__.py
++++ b/project/__init__.py
+@@ -0,0 +1 @@
++# Package marker for project module.
+--- a/project/idempotency.py
++++ b/project/idempotency.py
+@@ -1,9 +1,17 @@
+ class IdempotencyStore:
+     def __init__(self):
++        # Maps idempotency keys to the original handler response.
+         self._responses = {}
+ 
+     def handle(self, key, handler):
+-        response = handler()
++        # If we have seen this key before, return the original response
++        # without calling the handler again.
+         if key:
++            if key in self._responses:
++                return self._responses[key]
++            response = handler()
+             self._responses[key] = response
+-        return response
++            return response
++
++        # No idempotency key => always call the handler.
++        return handler()
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -0,0 +1,7 @@
++import os
++import sys
++
++# Ensure repository root is on sys.path so `import project` works under pytest.
++REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
++if REPO_ROOT not in sys.path:
++    sys.path.insert(0, REPO_ROOT)

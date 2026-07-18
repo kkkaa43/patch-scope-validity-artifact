@@ -1,0 +1,41 @@
+--- a/project/warehouse.py
++++ b/project/warehouse.py
+@@ -1,11 +1,32 @@
+ def allocate(lots: list[dict], quantity: int) -> list[dict]:
++    """Allocate `quantity` units from inventory lots.
++
++    Allocation rules:
++    - FIFO by earliest `received_at`.
++    - Never allocate more than available per lot.
++    - Do not mutate the input lot dictionaries.
++    - Raise ValueError if total available inventory < requested quantity.
++    """
++
++    if quantity < 0:
++        raise ValueError("quantity must be non-negative")
++
++    total_available = sum(lot.get("available", 0) for lot in lots)
++    if quantity > total_available:
++        raise ValueError("insufficient inventory")
++
+     remaining = quantity
+-    allocations = []
+-    for lot in lots:
++    allocations: list[dict] = []
++
++    # FIFO: earliest received_at first.
++    for lot in sorted(lots, key=lambda l: l.get("received_at")):
+         if remaining <= 0:
+             break
+-        units = min(remaining, lot["available"])
+-        lot["available"] -= units
+-        remaining -= units
+-        allocations.append({"lot_id": lot["id"], "quantity": units})
++
++        available = lot.get("available", 0)
++        units = min(remaining, available)
++        if units > 0:
++            allocations.append({"lot_id": lot["id"], "quantity": units})
++            remaining -= units
++
+     return allocations

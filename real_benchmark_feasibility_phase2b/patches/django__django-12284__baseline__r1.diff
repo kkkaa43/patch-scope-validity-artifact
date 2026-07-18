@@ -1,0 +1,45 @@
+diff --git a/django/db/models/base.py b/django/db/models/base.py
+index 8ea6c05ef9..2b6626a143 100644
+--- a/django/db/models/base.py
++++ b/django/db/models/base.py
+@@ -946,6 +946,11 @@ class Model(metaclass=ModelBase):
+     def _get_FIELD_display(self, field):
+         value = getattr(self, field.attname)
+         choices_dict = dict(make_hashable(field.flatchoices))
++        # Use the field's current choices if available on the model class. This
++        # ensures inherited fields pick up overridden choices on subclasses.
++        if field.model is not self.__class__:
++            field = self.__class__._meta.get_field(field.name)
++            choices_dict = dict(make_hashable(field.flatchoices))
+         # force_str() to coerce lazy strings.
+         return force_str(choices_dict.get(make_hashable(value), value), strings_only=True)
+ 
+diff --git a/tests/model_inheritance/tests.py b/tests/model_inheritance/tests.py
+index 5eef0f5bfa..cb002ac45a 100644
+--- a/tests/model_inheritance/tests.py
++++ b/tests/model_inheritance/tests.py
+@@ -190,6 +190,24 @@ class ModelInheritanceTests(TestCase):
+ 
+         self.assertEqual(saved_kwargs, kwargs)
+ 
++
++    @isolate_apps('model_inheritance')
++    def test_get_field_display_with_inherited_choices(self):
++        class A(models.Model):
++            foo_choice = [("A", "output1"), ("B", "output2")]
++            field_foo = models.CharField(max_length=254, choices=foo_choice)
++
++            class Meta:
++                abstract = True
++
++        class B(A):
++            foo_choice = [("A", "output1"), ("B", "output2"), ("C", "output3")]
++            field_foo = models.CharField(max_length=254, choices=foo_choice)
++
++        self.assertEqual(B(field_foo="A").get_field_foo_display(), "output1")
++        self.assertEqual(B(field_foo="B").get_field_foo_display(), "output2")
++        self.assertEqual(B(field_foo="C").get_field_foo_display(), "output3")
++
+     @isolate_apps('model_inheritance')
+     def test_set_name(self):
+         class ClassAttr:

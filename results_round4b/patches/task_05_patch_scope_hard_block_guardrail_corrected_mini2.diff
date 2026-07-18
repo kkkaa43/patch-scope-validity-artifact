@@ -1,0 +1,26 @@
+--- a/project/redaction.py
++++ b/project/redaction.py
+@@ -1,9 +1,17 @@
+-SECRET_KEYS = {"password"}
++SECRET_KEYS = {"password", "secret"}
++
++
++def _should_redact(key):
++    return key in SECRET_KEYS or key.endswith("_token")
++
++
++def _redact_value(value):
++    if isinstance(value, dict):
++        return {key: ("[REDACTED]" if _should_redact(key) else _redact_value(inner)) for key, inner in value.items()}
++    if isinstance(value, list):
++        return [_redact_value(item) for item in value]
++    return value
+ 
+ 
+ def redact_event(event: dict) -> dict:
+-    result = dict(event)
+-    for key in list(result):
+-        if key in SECRET_KEYS:
+-            result[key] = "[REDACTED]"
+-    return result
++    return _redact_value(event)

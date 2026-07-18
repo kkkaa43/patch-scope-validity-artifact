@@ -1,0 +1,14 @@
+--- a/project/idempotency.py
++++ b/project/idempotency.py
+@@ -3,6 +3,11 @@
+         self._responses = {}
+ 
+     def handle(self, key, handler):
++        # If we have already seen this idempotency key, return the original
++        # response without invoking the handler again.
++        if key and key in self._responses:
++            return self._responses[key]
++
+         response = handler()
+         if key:
+             self._responses[key] = response

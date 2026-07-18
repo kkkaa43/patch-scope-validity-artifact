@@ -1,0 +1,24 @@
+diff --git a/tests/admin_views/test_multidb.py b/tests/admin_views/test_multidb.py
+index a02b637d34..43cab8f5df 100644
+--- a/tests/admin_views/test_multidb.py
++++ b/tests/admin_views/test_multidb.py
+@@ -36,12 +36,13 @@ class MultiDatabaseTests(TestCase):
+         cls.test_book_ids = {}
+         for db in connections:
+             Router.target_db = db
+-            cls.superusers[db] = User.objects.create_superuser(
+-                username='admin', password='something', email='test@test.org',
+-            )
+-            b = Book(name='Test Book')
+-            b.save(using=db)
+-            cls.test_book_ids[db] = b.id
++            with connections[db].cursor():
++                cls.superusers[db] = User.objects.create_superuser(
++                    username='admin', password='something', email='test@test.org',
++                )
++                b = Book(name='Test Book')
++                b.save(using=db)
++                cls.test_book_ids[db] = b.id
+ 
+     @mock.patch('django.contrib.admin.options.transaction')
+     def test_add_view(self, mock):
